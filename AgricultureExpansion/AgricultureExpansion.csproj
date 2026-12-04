@@ -1,0 +1,102 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>AgricultureExpansion</AssemblyName>
+    <RootNamespace>AgricultureExpansion</RootNamespace>
+    <Deterministic>true</Deterministic>
+    <Optimize>true</Optimize>
+    <DebugType>portable</DebugType>
+    <BigAmbitionsManagedDir Condition="'$(BigAmbitionsManagedDir)' == ''">E:\Games\Big Ambitions\Big Ambitions_Data\Managed</BigAmbitionsManagedDir>
+    <ModsLocalDir Condition="'$(ModsLocalDir)' == ''">$(USERPROFILE)\AppData\LocalLow\Hovgaard Games\Big Ambitions\ModsLocal\AgricultureExpansion</ModsLocalDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="BigAmbitions">
+      <HintPath>$(BigAmbitionsManagedDir)\BigAmbitions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BigAmbitions.ModAPI">
+      <HintPath>$(BigAmbitionsManagedDir)\BigAmbitions.ModAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BigAmbitions.Items">
+      <HintPath>$(BigAmbitionsManagedDir)\BigAmbitions.Items.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BigAmbitions.Characters">
+      <HintPath>$(BigAmbitionsManagedDir)\BigAmbitions.Characters.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="DayNightCycle">
+      <HintPath>$(BigAmbitionsManagedDir)\DayNightCycle.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BigAmbitions.Factories">
+      <HintPath>$(BigAmbitionsManagedDir)\BigAmbitions.Factories.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="HGPlugins">
+      <HintPath>$(BigAmbitionsManagedDir)\HGPlugins.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="HGExtensions">
+      <HintPath>$(BigAmbitionsManagedDir)\HGExtensions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(BigAmbitionsManagedDir)\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AIModule">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.AIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.AnimationModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule">
+      <HintPath>$(BigAmbitionsManagedDir)\UnityEngine.TextCoreFontEngineModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.InputSystem">
+      <HintPath>$(BigAmbitionsManagedDir)\Unity.InputSystem.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(BigAmbitionsManagedDir)\Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Locales\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net7.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BigAmbitionsManagedDir Condition="'$(BigAmbitionsManagedDir)' == ''">E:\Games\Big Ambitions\Big Ambitions_Data\Managed</BigAmbitionsManagedDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AgricultureExpansion\AgricultureExpansion.csproj" />
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(BigAmbitionsManagedDir)\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="BigAmbitions.ModAPI">
+      <HintPath>$(BigAmbitionsManagedDir)\BigAmbitions.ModAPI.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

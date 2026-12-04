@@ -1,0 +1,221 @@
+[
+  {
+    "id": "bottled_milk",
+    "displayName": "Pasteurized Bottled Milk",
+    "machineId": "pasteurizer_machine",
+    "tier": "Finished",
+    "processingHours": 2,
+    "electricityCost": 12.0,
+    "inputs": [
+      { "itemId": "ba:itemname_milk", "quantity": 10 },
+      { "itemId": "agrifarm:itemname_emptybottle", "quantity": 10 }
+    ],
+    "outputItemId": "agrifarm:itemname_bottledmilk",
+    "outputQuantity": 10,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "artisan_cheese",
+    "displayName": "Farmhouse Cheese",
+    "machineId": "pasteurizer_machine",
+    "tier": "Finished",
+    "processingHours": 4,
+    "electricityCost": 18.0,
+    "inputs": [
+      { "itemId": "ba:itemname_milk", "quantity": 12 }
+    ],
+    "outputItemId": "ba:itemname_cheese",
+    "outputQuantity": 6,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "farm_yogurt",
+    "displayName": "Farm Fresh Yogurt",
+    "machineId": "pasteurizer_machine",
+    "tier": "Finished",
+    "processingHours": 3,
+    "electricityCost": 15.0,
+    "inputs": [
+      { "itemId": "ba:itemname_milk", "quantity": 8 },
+      { "itemId": "agrifarm:itemname_emptybottle", "quantity": 8 }
+    ],
+    "outputItemId": "agrifarm:itemname_yogurt",
+    "outputQuantity": 8,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "apple_juice",
+    "displayName": "Cold-Pressed Apple Juice",
+    "machineId": "juicer_machine",
+    "tier": "Finished",
+    "processingHours": 2,
+    "electricityCost": 10.0,
+    "inputs": [
+      { "itemId": "ba:itemname_apple", "quantity": 10 },
+      { "itemId": "agrifarm:itemname_emptybottle", "quantity": 8 }
+    ],
+    "outputItemId": "agrifarm:itemname_fruitjuice",
+    "outputQuantity": 8,
+    "byproductItemId": "agrifarm:itemname_compost",
+    "byproductQuantity": 1
+  },
+  {
+    "id": "orange_juice",
+    "displayName": "Cold-Pressed Orange Juice",
+    "machineId": "juicer_machine",
+    "tier": "Finished",
+    "processingHours": 2,
+    "electricityCost": 10.0,
+    "inputs": [
+      { "itemId": "agrifarm:itemname_orange", "quantity": 10 },
+      { "itemId": "agrifarm:itemname_emptybottle", "quantity": 8 }
+    ],
+    "outputItemId": "agrifarm:itemname_fruitjuice",
+    "outputQuantity": 8,
+    "byproductItemId": "agrifarm:itemname_compost",
+    "byproductQuantity": 1
+  },
+  {
+    "id": "grape_juice",
+    "displayName": "Pressed Grape Juice",
+    "machineId": "juicer_machine",
+    "tier": "Finished",
+    "processingHours": 2,
+    "electricityCost": 11.0,
+    "inputs": [
+      { "itemId": "ba:itemname_grapes", "quantity": 10 },
+      { "itemId": "agrifarm:itemname_emptybottle", "quantity": 8 }
+    ],
+    "outputItemId": "agrifarm:itemname_fruitjuice",
+    "outputQuantity": 8,
+    "byproductItemId": "agrifarm:itemname_compost",
+    "byproductQuantity": 1
+  },
+  {
+    "id": "tomato_sauce",
+    "displayName": "Artisan Tomato Sauce",
+    "machineId": "juicer_machine",
+    "tier": "Finished",
+    "processingHours": 3,
+    "electricityCost": 14.0,
+    "inputs": [
+      { "itemId": "ba:itemname_tomato", "quantity": 12 },
+      { "itemId": "agrifarm:itemname_emptybottle", "quantity": 6 }
+    ],
+    "outputItemId": "ba:itemname_tomatopaste",
+    "outputQuantity": 6,
+    "byproductItemId": "agrifarm:itemname_compost",
+    "byproductQuantity": 1
+  },
+  {
+    "id": "packed_vegetables",
+    "displayName": "Packed Fresh Vegetables",
+    "machineId": "washing_sorting_station",
+    "tier": "Finished",
+    "processingHours": 2,
+    "electricityCost": 8.0,
+    "inputs": [
+      { "itemId": "ba:itemname_lettuce", "quantity": 10 },
+      { "itemId": "ba:itemname_water", "quantity": 2 }
+    ],
+    "outputItemId": "agrifarm:itemname_packedveg",
+    "outputQuantity": 10,
+    "byproductItemId": "agrifarm:itemname_compost",
+    "byproductQuantity": 1
+  },
+  {
+    "id": "packed_fruit",
+    "displayName": "Packed Fresh Fruit",
+    "machineId": "packaging_machine",
+    "tier": "Finished",
+    "processingHours": 2,
+    "electricityCost": 9.0,
+    "inputs": [
+      { "itemId": "ba:itemname_apple", "quantity": 10 }
+    ],
+    "outputItemId": "agrifarm:itemname_packedfruit",
+    "outputQuantity": 10,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "egg_carton_pack",
+    "displayName": "Sorted Egg Cartons",
+    "machineId": "packaging_machine",
+    "tier": "Finished",
+    "processingHours": 1,
+    "electricityCost": 6.0,
+    "inputs": [
+      { "itemId": "agrifarm:itemname_eggs", "quantity": 12 },
+      { "itemId": "agrifarm:itemname_eggcartonempty", "quantity": 6 }
+    ],
+    "outputItemId": "agrifarm:itemname_eggcarton",
+    "outputQuantity": 6,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "packed_beef",
+    "displayName": "Butchered & Packed Beef",
+    "machineId": "butchery_station",
+    "tier": "Finished",
+    "processingHours": 3,
+    "electricityCost": 16.0,
+    "inputs": [
+      { "itemId": "ba:itemname_groundbeef", "quantity": 10 }
+    ],
+    "outputItemId": "agrifarm:itemname_packedmeat",
+    "outputQuantity": 10,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "packed_pork",
+    "displayName": "Butchered & Packed Pork",
+    "machineId": "butchery_station",
+    "tier": "Finished",
+    "processingHours": 3,
+    "electricityCost": 16.0,
+    "inputs": [
+      { "itemId": "agrifarm:itemname_pork", "quantity": 10 }
+    ],
+    "outputItemId": "agrifarm:itemname_packedmeat",
+    "outputQuantity": 10,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "wool_yarn",
+    "displayName": "Spun Wool Yarn",
+    "machineId": "packaging_machine",
+    "tier": "Finished",
+    "processingHours": 3,
+    "electricityCost": 12.0,
+    "inputs": [
+      { "itemId": "agrifarm:itemname_wool", "quantity": 6 }
+    ],
+    "outputItemId": "agrifarm:itemname_yarn",
+    "outputQuantity": 6,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  },
+  {
+    "id": "organic_compost",
+    "displayName": "Organic Fertilizer from Manure",
+    "machineId": "compost_bin",
+    "tier": "Intermediate",
+    "processingHours": 6,
+    "electricityCost": 4.0,
+    "inputs": [
+      { "itemId": "agrifarm:itemname_manure", "quantity": 8 },
+      { "itemId": "ba:itemname_water", "quantity": 2 }
+    ],
+    "outputItemId": "agrifarm:itemname_fertilizer",
+    "outputQuantity": 4,
+    "byproductItemId": "",
+    "byproductQuantity": 0
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "baseQualityScore": 52.0,
+  "goodQualityThreshold": 68.0,
+  "premiumQualityThreshold": 85.0,
+  "poorQualityThreshold": 38.0,
+  "qualityPriceMultipliers": {
+    "Poor": 0.65,
+    "Normal": 1.00,
+    "Good": 1.22,
+    "Premium": 1.48
+  },
+  "equipmentDailyWearPerHour": 0.14,
+  "repairCostRatio": 0.15,
+  "breakdownConditionThreshold": 15.0,
+  "basePestRiskPerDay": 2.5,
+  "pestOutbreakThreshold": 55.0,
+  "pestTreatmentSprayCost": 1,
+  "cleaningRestoreAmount": 45.0,
+  "manureDirtyPenaltyPerUnit": 0.8,
+  "electricityPricePerUnit": 1.25,
+  "waterFallbackUnitCost": 3.5,
+  "maxStationsPerWorkerFullEfficiency": 4,
+  "unworkedPenaltyMultiplier": 0.0,
+  "coldStorageSpoilageReduction": 0.70,
+  "baseDailySpoilageRate": 0.04
+}
