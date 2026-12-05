@@ -124,6 +124,10 @@ namespace AgricultureExpansion.Models
         public List<RecipeDefinition> Recipes { get; set; } = new();
         public List<EquipmentDefinition> Equipment { get; set; } = new();
         public BalanceConfig Balance { get; set; } = new();
+        public CompetitorConfig CompetitorSettings { get; set; } = new();
+        public EducationConfig EducationSettings { get; set; } = new();
+        public List<AgriCourseDefinition> Courses { get; set; } = new();
+        public List<AgriDegreeDefinition> Degrees { get; set; } = new();
 
         public CropDefinition? GetCrop(string? id)
             => string.IsNullOrWhiteSpace(id) ? null : Crops.Find(c => string.Equals(c.Id, id, System.StringComparison.OrdinalIgnoreCase));
@@ -136,5 +140,11 @@ namespace AgricultureExpansion.Models
 
         public EquipmentDefinition? GetEquipment(string? id)
             => string.IsNullOrWhiteSpace(id) ? null : Equipment.Find(e => string.Equals(e.EquipmentId, id, System.StringComparison.OrdinalIgnoreCase));
+
+        public AgriCourseDefinition? GetCourse(string? id)
+            => string.IsNullOrWhiteSpace(id) ? null : Courses.Find(c => string.Equals(c.CourseId, id, System.StringComparison.OrdinalIgnoreCase));
+
+        public AgriDegreeDefinition? GetDegree(string? id)
+            => string.IsNullOrWhiteSpace(id) ? null : Degrees.Find(d => string.Equals(d.DegreeId, id, System.StringComparison.OrdinalIgnoreCase));
     }
 }

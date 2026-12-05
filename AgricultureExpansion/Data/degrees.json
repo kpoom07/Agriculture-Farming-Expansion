@@ -1,0 +1,34 @@
+[
+  {
+    "degreeId": "bs_agri_science",
+    "displayName": "Bachelor of Agricultural Science",
+    "department": "Agricultural Science",
+    "requiredCourseIds": ["AGR101", "AGR102", "AGR103", "HRT101", "PPT101", "AGR201", "AGR202", "ABM201", "AGR301"],
+    "minimumGpa": 2.0,
+    "graduationBenefit": "Unlocks +10% crop quality ceiling & -10% equipment wear across all crop farms."
+  },
+  {
+    "degreeId": "bs_hort_hydro",
+    "displayName": "Bachelor of Horticulture and Hydroponics",
+    "department": "Hydroponics Technology",
+    "requiredCourseIds": ["HRT101", "HRT102", "HRT201", "HRT202", "HRT203", "HRT301", "HRT302", "PPT201", "ABM201"],
+    "minimumGpa": 2.0,
+    "graduationBenefit": "Unlocks +12% Hydroponic & Vertical growth speed and premium quality mastery."
+  },
+  {
+    "degreeId": "bs_animal_science",
+    "displayName": "Bachelor of Animal Science",
+    "department": "Animal Science",
+    "requiredCourseIds": ["LIV101", "LIV102", "LIV201", "LIV202", "LIV203", "LIV301", "LIV302"],
+    "minimumGpa": 2.0,
+    "graduationBenefit": "Unlocks +15% livestock health recovery & -20% livestock biosecurity risk."
+  },
+  {
+    "degreeId": "bs_agribusiness",
+    "displayName": "Bachelor of Agribusiness Management",
+    "department": "Agribusiness Management",
+    "requiredCourseIds": ["AGR103", "ABM101", "ABM102", "ABM201", "ABM202", "ABM203", "ABM301", "ABM302"],
+    "minimumGpa": 2.0,
+    "graduationBenefit": "Unlocks -12% daily utility/maintenance costs & advanced market intelligence."
+  }
+]

@@ -14,7 +14,7 @@ namespace AgricultureExpansion.Core
     public sealed class FarmSaveManager
     {
         public const string SaveKey = "agrifarm_save_v1";
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
         public FarmSaveData CurrentData { get; private set; } = new();
 
@@ -74,6 +74,12 @@ namespace AgricultureExpansion.Core
 
             var data = JsonConvert.DeserializeObject<FarmSaveData>(json) ?? new FarmSaveData();
             data.Farms ??= new List<FarmFacilityData>();
+            data.Competitors ??= new List<CompetitorCompanyData>();
+            data.MarketSnapshots ??= new List<ProductMarketSnapshot>();
+            data.MarketNews ??= new List<MarketNewsEvent>();
+            data.Education ??= new StudentEducationRecord();
+            data.Education.Enrollments ??= new List<StudentCourseEnrollment>();
+            data.Education.EarnedDegreeIds ??= new List<string>();
 
             foreach (var farm in data.Farms)
             {

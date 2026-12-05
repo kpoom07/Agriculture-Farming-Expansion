@@ -20,7 +20,9 @@ namespace AgricultureExpansion.UI
         Livestock = 2,
         Processing = 3,
         Biosecurity = 4,
-        StaffAndStock = 5
+        StaffAndStock = 5,
+        MarketAndRivals = 6,
+        University = 7
     }
 
     /// <summary>
@@ -39,6 +41,7 @@ namespace AgricultureExpansion.UI
         private Text? _feedbackText;
         private FarmDashboardTab _activeTab = FarmDashboardTab.Overview;
         private int _selectedFarmIndex;
+        private int _selectedDeptIndex;
         private Font? _defaultFont;
         private bool _isVisible;
 
@@ -111,7 +114,20 @@ namespace AgricultureExpansion.UI
             var farms = _saveManager.CurrentData.Farms;
             var compat = _coordinator.World.GetCompatibilityInfo();
             if (_headerSubText != null)
-                _headerSubText.text = $"{compat.StatusSummary}  |  Farms: {farms.Count}  |  Hotkey: F8";
+                _headerSubText.text = $"{compat.StatusSummary}  |  Farms: {farms.Count}  |  GPA: {_saveManager.CurrentData.Education.CumulativeGpa:F2}  |  Hotkey: F8";
+
+            // Market & Rivals and Agri University are accessible even before opening a farm!
+            if (_activeTab == FarmDashboardTab.MarketAndRivals)
+            {
+                RenderMarketAndRivalsTab();
+                return;
+            }
+
+            if (_activeTab == FarmDashboardTab.University)
+            {
+                RenderUniversityTab();
+                return;
+            }
 
             if (farms.Count == 0)
             {
@@ -403,6 +419,164 @@ namespace AgricultureExpansion.UI
             AddInfoCard(_contentRoot!, "Live Physical Storage Inventory", stockLines);
         }
 
+        private void RenderMarketAndRivalsTab()
+        {
+            var save = _saveManager!.CurrentData;
+            _coordinator!.Competitors.EnsureInitialized(save, TimeHelper.CurrentDay);
+
+            string marketLines = string.Join("\n", save.MarketSnapshots.Select(m =>
+                $"{m.DisplayName}: Price ${m.CurrentMarketPrice:F2} (Base ${m.BaseMarketPrice:F2}) | Demand {m.DailyMarketDemand}/d | Supply P:{m.PlayerDailySupply} / AI:{m.CompetitorDailySupply} | Share P:{m.PlayerMarketSharePct:F1}% / AI:{m.CompetitorMarketSharePct:F1}%"));
+            AddInfoCard(_contentRoot!, "Shared Agricultural Market (Supply, Demand & Sales-Based Share)", marketLines);
+
+            string compLines = string.Join("\n", save.Competitors.Select(c =>
+                $"[Simulated] {c.CompanyName} ({c.Profile}) | {c.PrimaryProductName} @ ${c.SellingPrice:F2} [{c.ProductQuality}] | Cap:{c.DailyProductionCapacity}/d | Staff:{c.EmployeeCount} | Share:{c.MarketSharePct:F1}% | {c.FinancialStatus} / {c.LifecycleStatus}"));
+            AddInfoCard(_contentRoot!, $"Competitor Intelligence ({save.Competitors.Count} Companies)", string.IsNullOrEmpty(compLines) ? "No active competitors." : compLines);
+
+            string newsLines = string.Join("\n", save.MarketNews.Take(5).Select(n => $"[Day {n.Day}] {n.Headline}"));
+            AddInfoCard(_contentRoot!, "Agricultural Market News", string.IsNullOrEmpty(newsLines) ? "No recent market news." : newsLines);
+        }
+
+        private void RenderUniversityTab()
+        {
+            var save = _saveManager!.CurrentData;
+            var edu = save.Education;
+            var adapter = _coordinator!.EducationAdapter;
+
+            AddInfoCard(_contentRoot!,
+                "Agricultural University — Student Record & Status",
+                $"Mode: {adapter.ProviderSummary}\n" +
+                $"Location: Campus={(adapter.IsPlayerAtUniversityCampus ? "AT CAMPUS" : "Away")} | Home PC={(adapter.IsPlayerAtHomeComputer ? "AT COMPUTER" : "Away")}\n" +
+                $"GPA: {edu.CumulativeGpa:F2} | Credits: {edu.TotalCreditsEarned} | Degrees: {edu.EarnedDegreeIds.Count} | Loan Balance: ${edu.OutstandingLoanBalance:N0} | Scholarships: {edu.ScholarshipsAwardedCount}");
+
+            // Active Enrolled Courses & Timetable Actions
+            var active = edu.Enrollments.Where(e => e.Status == CourseEnrollmentStatus.Enrolled).ToList();
+            if (active.Count > 0)
+            {
+                foreach (var enr in active.Take(3))
+                {
+                    var c = _coordinator.Config.GetCourse(enr.CourseId);
+                    if (c == null) continue;
+                    var row = CreateHorizontalRow(_contentRoot!, 40f);
+                    AddLabel(row, $"{c.CourseId} [{enr.LearningMethod}] Day {c.ScheduleDay} {c.StartHour:00}-{c.EndHour:00} | Att:{enr.AttendanceHistory.Count}/{c.RequiredClasses} | HW:{enr.Assignments.Count(a => a.IsSubmitted)}/{enr.Assignments.Count}", 12, FontStyle.Normal, Color.white, 430f);
+
+                    AddButton(row, "Attend", new Color(0.18f, 0.52f, 0.28f), 72f, () =>
+                    {
+                        _coordinator.University.TryAttendScheduledClass(edu, c.CourseId, TimeHelper.CurrentDay, TimeHelper.CurrentHour, (int)TimeHelper.CurrentMinute, true, out var msg);
+                        SetFeedback(msg);
+                        _saveManager.SaveToCurrentGame();
+                        RefreshView();
+                    });
+
+                    var pendingHw = enr.Assignments.FirstOrDefault(a => !a.IsSubmitted);
+                    if (pendingHw != null)
+                    {
+                        AddButton(row, "Submit HW", new Color(0.24f, 0.46f, 0.68f), 85f, () =>
+                        {
+                            _coordinator.University.TrySubmitAssignment(edu, c.CourseId, pendingHw.AssignmentId, TimeHelper.CurrentDay, 88f, out var msg);
+                            SetFeedback(msg);
+                            _saveManager.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                    }
+
+                    if (c.RequiresPractical && !enr.PracticalCompleted)
+                    {
+                        AddButton(row, "Practical", new Color(0.55f, 0.42f, 0.16f), 78f, () =>
+                        {
+                            _coordinator.University.TryCompletePracticalTraining(save, c.CourseId, out var msg);
+                            SetFeedback(msg);
+                            _saveManager.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                    }
+
+                    if (!enr.MidtermTaken)
+                    {
+                        AddButton(row, "Midterm", new Color(0.42f, 0.30f, 0.64f), 74f, () =>
+                        {
+                            _coordinator.University.TryTakeExam(edu, c.CourseId, false, 84f, true, out var msg);
+                            SetFeedback(msg);
+                            _saveManager.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                    }
+                    else
+                    {
+                        AddButton(row, "Final Exam", new Color(0.68f, 0.24f, 0.24f), 86f, () =>
+                        {
+                            _coordinator.University.TryTakeExam(edu, c.CourseId, true, 86f, true, out var msg);
+                            SetFeedback(msg);
+                            _saveManager.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                    }
+                }
+            }
+
+            // Course Catalogue by Department
+            var depts = _coordinator.Config.Courses.Select(c => c.Department).Distinct().ToList();
+            if (depts.Count > 0)
+            {
+                if (_selectedDeptIndex >= depts.Count) _selectedDeptIndex = 0;
+                string dept = depts[_selectedDeptIndex];
+
+                var deptRow = CreateHorizontalRow(_contentRoot!, 32f);
+                AddLabel(deptRow, $"Department Catalogue: {dept}", 14, FontStyle.Bold, new Color(0.75f, 0.95f, 0.78f), 460f);
+                AddButton(deptRow, "Next Dept >", new Color(0.22f, 0.38f, 0.30f), 115f, () =>
+                {
+                    _selectedDeptIndex = (_selectedDeptIndex + 1) % depts.Count;
+                    RefreshView();
+                });
+
+                var deptCourses = _coordinator.Config.Courses.Where(c => c.Department == dept).Take(4).ToList();
+                foreach (var c in deptCourses)
+                {
+                    var row = CreateHorizontalRow(_contentRoot!, 36f);
+                    bool passed = _coordinator.University.IsCoursePassed(edu, c.CourseId);
+                    AddLabel(row, $"{c.CourseId}: {c.Name} (${c.Tuition:N0}, {c.Credits}cr, Day {c.ScheduleDay} {c.StartHour:00}-{c.EndHour:00})" + (passed ? " [PASSED]" : ""), 12, FontStyle.Normal, passed ? new Color(0.55f, 0.95f, 0.60f) : Color.white, 560f);
+                    if (!passed)
+                    {
+                        AddButton(row, "On-Campus", new Color(0.18f, 0.48f, 0.30f), 92f, () =>
+                        {
+                            _coordinator.University.TryEnrollCourse(edu, c.CourseId, LearningMethod.OnCampus, false, TimeHelper.CurrentDay, out var msg);
+                            SetFeedback(msg);
+                            _saveManager.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                        AddButton(row, "Online", new Color(0.20f, 0.44f, 0.62f), 74f, () =>
+                        {
+                            _coordinator.University.TryEnrollCourse(edu, c.CourseId, LearningMethod.Online, false, TimeHelper.CurrentDay, out var msg);
+                            SetFeedback(msg);
+                            _saveManager.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                        AddButton(row, "Loan", new Color(0.52f, 0.36f, 0.18f), 64f, () =>
+                        {
+                            _coordinator.University.TryEnrollCourse(edu, c.CourseId, LearningMethod.Online, true, TimeHelper.CurrentDay, out var msg);
+                            SetFeedback(msg);
+                            _saveManager.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                    }
+                }
+            }
+
+            // Degrees Summary Row
+            var degRow = CreateHorizontalRow(_contentRoot!, 34f);
+            AddLabel(degRow, $"Degrees ({edu.EarnedDegreeIds.Count}/{_coordinator.Config.Degrees.Count}):", 13, FontStyle.Bold, new Color(0.95f, 0.88f, 0.48f), 140f);
+            foreach (var deg in _coordinator.Config.Degrees)
+            {
+                bool earned = edu.EarnedDegreeIds.Contains(deg.DegreeId);
+                AddButton(degRow, earned ? $"{deg.DegreeId} [OK]" : $"Grad {deg.DegreeId}", earned ? new Color(0.18f, 0.56f, 0.28f) : new Color(0.32f, 0.36f, 0.44f), 175f, () =>
+                {
+                    _coordinator.University.TryGraduateDegree(edu, deg.DegreeId, TimeHelper.CurrentDay, out var msg);
+                    SetFeedback(msg);
+                    _saveManager.SaveToCurrentGame();
+                    RefreshView();
+                });
+            }
+        }
+
         private void SetFeedback(string msg)
         {
             if (_feedbackText != null)
@@ -475,11 +649,13 @@ namespace AgricultureExpansion.UI
             // Tab Bar
             var tabRow = CreateHorizontalRow(_windowRoot.transform, 34f);
             AddTabButton(tabRow, "Overview", FarmDashboardTab.Overview);
-            AddTabButton(tabRow, "Crops & Orchard", FarmDashboardTab.Crops);
+            AddTabButton(tabRow, "Crops", FarmDashboardTab.Crops);
             AddTabButton(tabRow, "Livestock", FarmDashboardTab.Livestock);
             AddTabButton(tabRow, "Processing", FarmDashboardTab.Processing);
             AddTabButton(tabRow, "Biosecurity", FarmDashboardTab.Biosecurity);
-            AddTabButton(tabRow, "Staff & Stock", FarmDashboardTab.StaffAndStock);
+            AddTabButton(tabRow, "Staff/Stock", FarmDashboardTab.StaffAndStock);
+            AddTabButton(tabRow, "Market/Rivals", FarmDashboardTab.MarketAndRivals);
+            AddTabButton(tabRow, "University", FarmDashboardTab.University);
 
             // Content area
             var contentObj = new GameObject("ContentArea");
@@ -505,7 +681,7 @@ namespace AgricultureExpansion.UI
 
         private void AddTabButton(Transform parent, string label, FarmDashboardTab tab)
         {
-            AddButton(parent, label, new Color(0.16f, 0.34f, 0.24f), 146f, () =>
+            AddButton(parent, label, new Color(0.16f, 0.34f, 0.24f), 108f, () =>
             {
                 _activeTab = tab;
                 RefreshView();

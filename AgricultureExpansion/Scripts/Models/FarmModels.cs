@@ -112,9 +112,17 @@ namespace AgricultureExpansion.Models
 
     public sealed class FarmSaveData
     {
-        public int SchemaVersion { get; set; } = 1;
+        public int SchemaVersion { get; set; } = 2;
         public int LastProcessedDay { get; set; } = -1;
         public int LastProcessedHourKey { get; set; } = -1;
         public List<FarmFacilityData> Farms { get; set; } = new();
+
+        // Section 23: Dynamic AI Farming Competitors & Shared Market
+        public List<CompetitorCompanyData> Competitors { get; set; } = new();
+        public List<ProductMarketSnapshot> MarketSnapshots { get; set; } = new();
+        public List<MarketNewsEvent> MarketNews { get; set; } = new();
+
+        // Section 24: Agricultural University & Professional Education
+        public StudentEducationRecord Education { get; set; } = new();
     }
 }

@@ -1,8 +1,11 @@
 #nullable enable
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using AgricultureExpansion.Core;
+using AgricultureExpansion.Education;
 using AgricultureExpansion.Integration;
+using AgricultureExpansion.Models;
 using AgricultureExpansion.Plugin;
 using AgricultureExpansion.UI;
 using AgricultureExpansion.Utilities;
@@ -21,8 +24,11 @@ namespace AgricultureExpansion.Plugin
         public static bool RequireStaffForFarmWork { get; set; } = true;
         public static bool EnablePestEvents { get; set; } = true;
         public static bool EnableDailyUpkeep { get; set; } = true;
+        public static bool EnableCompetitors { get; set; } = true;
+        public static bool EnableEducation { get; set; } = true;
         public static float GrowthSpeedMultiplier { get; set; } = 1.0f;
         public static float PestRiskMultiplier { get; set; } = 1.0f;
+        public static float CompetitorAggressiveness { get; set; } = 1.0f;
 
         public static bool ShowDebugLogs
         {
@@ -64,11 +70,17 @@ namespace AgricultureExpansion.Plugin
                         v => AgriModSettings.EnablePestEvents = v)
                     .AddToggle("agrifarm_enable_upkeep", "agrifarm.options.enable_upkeep", AgriModSettings.EnableDailyUpkeep,
                         v => AgriModSettings.EnableDailyUpkeep = v)
+                    .AddToggle("agrifarm_enable_competitors", "agrifarm.options.enable_competitors", AgriModSettings.EnableCompetitors,
+                        v => AgriModSettings.EnableCompetitors = v)
+                    .AddToggle("agrifarm_enable_education", "agrifarm.options.enable_education", AgriModSettings.EnableEducation,
+                        v => AgriModSettings.EnableEducation = v)
                     .AddSplitter()
                     .AddSlider("agrifarm_growth_speed", "agrifarm.options.growth_speed", 25, 300, 100,
                         v => AgriModSettings.GrowthSpeedMultiplier = v / 100f, "agrifarm.options.percent_value")
                     .AddSlider("agrifarm_pest_rate", "agrifarm.options.pest_rate", 0, 250, 100,
                         v => AgriModSettings.PestRiskMultiplier = v / 100f, "agrifarm.options.percent_value")
+                    .AddSlider("agrifarm_comp_agg", "agrifarm.options.comp_agg", 25, 200, 100,
+                        v => AgriModSettings.CompetitorAggressiveness = v / 100f, "agrifarm.options.percent_value")
                     .AddToggle("agrifarm_debug_logs", "agrifarm.options.debug_logs", AgriModSettings.ShowDebugLogs,
                         v => AgriModSettings.ShowDebugLogs = v);
 
@@ -107,6 +119,7 @@ namespace AgricultureExpansion.Plugin
         private FarmSimulationCoordinator? _coordinator;
         private FarmDashboardUI? _dashboardUi;
         private FarmWorldController? _worldController;
+        private AgriUniversityCampusController? _campusController;
         private bool _eventsSubscribed;
 
         public string[] RelativeAssetBundlePaths => Array.Empty<string>();
@@ -130,12 +143,15 @@ namespace AgricultureExpansion.Plugin
 
             var worldAdapter = new GameFarmWorldAdapter(config);
             var economyAdapter = new GameEconomyAdapter();
-            _coordinator = new FarmSimulationCoordinator(config, worldAdapter, economyAdapter);
+            var eduAdapter = new AgriEducationAdapter();
+            _coordinator = new FarmSimulationCoordinator(config, worldAdapter, economyAdapter, eduAdapter);
             _coordinator.SyncWithNativeWorld(_saveManager.CurrentData, TimeHelper.CurrentDay);
+            _coordinator.Competitors.EnsureInitialized(_saveManager.CurrentData, TimeHelper.CurrentDay);
 
             SubscribeEvents();
             _dashboardUi = FarmDashboardUI.Create(_coordinator, _saveManager);
             _worldController = FarmWorldController.Create(_coordinator, _saveManager);
+            _campusController = AgriUniversityCampusController.Create(eduAdapter);
 
             var compat = worldAdapter.GetCompatibilityInfo();
             ModLogger.Info($"Agriculture & Farming Expansion city module loaded (Day={TimeHelper.CurrentDay}, RLO={compat.IsRLODetected}).");
@@ -156,6 +172,12 @@ namespace AgricultureExpansion.Plugin
             {
                 UnityEngine.Object.Destroy(_worldController.gameObject);
                 _worldController = null;
+            }
+
+            if (_campusController != null)
+            {
+                UnityEngine.Object.Destroy(_campusController.gameObject);
+                _campusController = null;
             }
 
             AgriFarmInitMod.EquipmentRegistrar.ResetCityHooks();
@@ -228,6 +250,27 @@ namespace AgricultureExpansion.Plugin
                         }
                         catch { }
                     }
+
+                    // Remind player when an enrolled Agricultural University class starts this hour
+                    if (AgriModSettings.EnableEducation)
+                    {
+                        int dow = AgriUniversityService.GetDayOfWeek(TimeHelper.CurrentDay);
+                        int hr = TimeHelper.CurrentHour;
+                        var startingClass = _saveManager.CurrentData.Education.Enrollments
+                            .FirstOrDefault(e => e.Status == CourseEnrollmentStatus.Enrolled &&
+                                                 _coordinator.Config.GetCourse(e.CourseId) is { } c &&
+                                                 c.ScheduleDay == dow && c.StartHour == hr);
+                        if (startingClass != null)
+                        {
+                            try
+                            {
+                                Notifications.Show(NotificationType.Info, "agrifarm.notif.class_starting", null, 6f,
+                                    $"agrifarm_class_{startingClass.CourseId}_{TimeHelper.CurrentDay}_{hr}",
+                                    () => _dashboardUi?.OpenToTab(FarmDashboardTab.University), true, false);
+                            }
+                            catch { }
+                        }
+                    }
                 }
             }
             catch (Exception ex)
@@ -246,7 +289,10 @@ namespace AgricultureExpansion.Plugin
                     TimeHelper.CurrentDay,
                     AgriModSettings.EnableDailyUpkeep,
                     AgriModSettings.EnablePestEvents,
-                    AgriModSettings.PestRiskMultiplier);
+                    AgriModSettings.PestRiskMultiplier,
+                    rng: null,
+                    enableCompetitors: AgriModSettings.EnableCompetitors,
+                    competitorAggressiveness: AgriModSettings.CompetitorAggressiveness);
 
                 if (summary.Processed)
                 {

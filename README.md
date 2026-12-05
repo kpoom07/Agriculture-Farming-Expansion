@@ -1,4 +1,4 @@
-# Agriculture & Farming Expansion (v1.0.0)
+# Agriculture & Farming Expansion (v1.1.0)
 
 > **Big Ambitions Official Modding SDK Mod** · Mono (`.NET Framework 4.7.2`) · Full **English & Thai** Localization · **Vanilla & RealLifeOverhaul (RLO)** Compatible
 
@@ -42,8 +42,16 @@ Bring full **Physical In-World Agriculture, Hydroponics, Orchards, Livestock, Fo
    - Risk-driven outbreaks (`Aphids`, `Whiteflies`, `Spider Mites`, `Fungal Disease`, `Dirty Pen`, `Animal Illness`, `Ventilation Failure`) triggered by neglect/hygiene rather than arbitrary RNG.
    - Resolved by cleaning facilities/pens and applying real **Bio-Safe Pest Control Spray** from physical storage.
 
-8. **Farm Management Dashboard (`F8` or `FARM` button)**
-   - 6 tabs: **Overview**, **Crops & Orchard**, **Livestock**, **Processing**, **Biosecurity**, and **Staff & Stock** — strictly for monitoring, KPIs, station crop/recipe configuration, livestock housing, repair, and biosecurity treatment.
+8. **Dynamic AI Farming Competitors & Shared Market (Section 23)**
+   - 6 independent AI farming companies (`Budget Producer`, `Premium Grower`, `Hydroponics Specialist`, `Livestock Specialist`, `Integrated Agribusiness`, `Local Family Farm`) operating under real capital, premises rent, employee wages, and resource costs — zero free money or free products.
+   - Shared supply/demand market elasticity, sales-based Market Share (`Company Sales / Total Market Sales * 100`), expansion, downsizing, bankruptcy closure after sustained losses, and live Market News (transparently labeled `[Simulated]`).
+
+9. **Agricultural University & Professional Education System (Section 24)**
+   - **40 Courses across 6 Departments** (`Agricultural Science`, `Horticulture & Hydroponics`, `Plant Protection`, `Livestock & Animal Science`, `Food Processing`, `Agribusiness Management`) + **4 Bachelor's Degree Programs**.
+   - Full RLO-style gameplay flow via `EducationAdapter` (Vanilla standalone + RLO co-existence): prerequisites, timetable conflict checking, On-Campus physical attendance (`EducationDoorController`) & Online Classroom at Home Computers, progressive homework with deadlines/late penalties, farm-linked Practical Training, Midterm & Final Exams, A–F grading, GPA/Credits, Retakes, Merit Scholarships, and Education Loans.
+
+10. **Farm Management Dashboard (`F8` or `FARM` button)**
+   - 8 tabs: **Overview**, **Crops**, **Livestock**, **Processing**, **Biosecurity**, **Staff/Stock**, **Market/Rivals**, and **University**.
 
 ---
 

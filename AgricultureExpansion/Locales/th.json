@@ -96,14 +96,18 @@
   "agrifarm.options.require_staff": "ต้องมีพนักงานเข้ากะทำงานในฟาร์มจริง",
   "agrifarm.options.enable_pests": "เปิดใช้งานเหตุการณ์แมลงและโรคพืช/สัตว์",
   "agrifarm.options.enable_upkeep": "เปิดใช้งานค่าไฟฟ้าและค่าบำรุงรักษาอุปกรณ์รายวัน",
+  "agrifarm.options.enable_competitors": "เปิดใช้งานคู่แข่ง AI ด้านเกษตรกรรมและการแข่งขันตลาด",
+  "agrifarm.options.enable_education": "เปิดใช้งานมหาวิทยาลัยเกษตรศาสตร์และการศึกษา",
   "agrifarm.options.growth_speed": "ความเร็วการเติบโตของพืชและสัตว์",
   "agrifarm.options.pest_rate": "อัตราความเสี่ยงแมลงและโรค",
+  "agrifarm.options.comp_agg": "ระดับความเข้มข้นของคู่แข่ง AI",
   "agrifarm.options.percent_value": "{0}%",
   "agrifarm.options.debug_logs": "เปิดบันทึก Debug Log",
 
   "agrifarm.notif.harvest_ready": "เก็บเกี่ยวผลผลิตฟาร์มเข้าชั้นเก็บสินค้าเรียบร้อยแล้ว!",
   "agrifarm.notif.pest_outbreak": "แจ้งเตือนความปลอดภัยชีวภาพ! พบแมลงหรือโรคในฟาร์มของคุณ",
   "agrifarm.notif.storage_full": "ชั้นเก็บสินค้าในฟาร์มเต็ม! กรุณาวางชั้นเพิ่มหรือกระจายสินค้าออก",
+  "agrifarm.notif.class_starting": "ถึงเวลาเข้าเรียนวิชามหาวิทยาลัยเกษตรศาสตร์แล้ว! ตรวจสอบตารางเรียนของคุณ",
 
   "agrifarm.ui.title": "ระบบบริหารจัดการฟาร์มเกษตรกรรม",
   "agrifarm.ui.button": "FARM",

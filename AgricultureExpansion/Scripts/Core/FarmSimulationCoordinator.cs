@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AgricultureExpansion.Biosecurity;
+using AgricultureExpansion.Competition;
+using AgricultureExpansion.Education;
 using AgricultureExpansion.Farming;
 using AgricultureExpansion.Integration;
 using AgricultureExpansion.Livestock;
@@ -19,6 +21,7 @@ namespace AgricultureExpansion.Core
         public bool AnyStorageFull { get; set; }
         public bool AnyPestOutbreak { get; set; }
         public float TotalUpkeepCharged { get; set; }
+        public int CompetitorNewsCount { get; set; }
     }
 
     /// <summary>
@@ -30,23 +33,30 @@ namespace AgricultureExpansion.Core
         public FarmConfigDatabase Config { get; }
         public IFarmWorldAdapter World { get; }
         public IFarmEconomyAdapter Economy { get; }
+        public IEducationAdapter EducationAdapter { get; }
         public CropSimulationService Crops { get; }
         public LivestockSimulationService Livestock { get; }
         public ProcessingService Processing { get; }
         public PestAndDiseaseService Biosecurity { get; }
+        public CompetitorAIService Competitors { get; }
+        public AgriUniversityService University { get; }
 
         public FarmSimulationCoordinator(
             FarmConfigDatabase config,
             IFarmWorldAdapter world,
-            IFarmEconomyAdapter economy)
+            IFarmEconomyAdapter economy,
+            IEducationAdapter? educationAdapter = null)
         {
             Config = config;
             World = world;
             Economy = economy;
+            EducationAdapter = educationAdapter ?? new AgriEducationAdapter();
             Crops = new CropSimulationService(config);
             Livestock = new LivestockSimulationService(config);
             Processing = new ProcessingService(config);
             Biosecurity = new PestAndDiseaseService(config);
+            Competitors = new CompetitorAIService(config);
+            University = new AgriUniversityService(config, economy, EducationAdapter);
         }
 
         public void SyncWithNativeWorld(FarmSaveData saveData, int currentDay)
@@ -185,6 +195,8 @@ namespace AgricultureExpansion.Core
             summary.Processed = true;
 
             SyncWithNativeWorld(saveData, currentDay);
+            var eduMod = University.GetEducationModifiers(saveData.Education);
+            float effectiveGrowthMult = growthSpeedMultiplier * eduMod.HydroSpeedMultiplier;
 
             foreach (var farm in saveData.Farms)
             {
@@ -201,7 +213,7 @@ namespace AgricultureExpansion.Core
                     if (station.Kind == StationKind.CropStation || station.Kind == StationKind.OrchardStation)
                     {
                         summary.TotalHarvested += Crops.ProcessHourlyStationTick(
-                            farm, station, World, currentDay, currentHour, growthSpeedMultiplier, staffEfficiency, requireStaff);
+                            farm, station, World, currentDay, currentHour, effectiveGrowthMult, staffEfficiency, requireStaff);
                     }
                     else if (station.Kind == StationKind.LivestockPen)
                     {
@@ -232,7 +244,9 @@ namespace AgricultureExpansion.Core
             bool enableUpkeep,
             bool enablePests,
             float pestRateMultiplier,
-            Random? rng = null)
+            Random? rng = null,
+            bool enableCompetitors = true,
+            float competitorAggressiveness = 1.0f)
         {
             var summary = new FarmTickSummary();
             if (currentDay <= saveData.LastProcessedDay)
@@ -242,6 +256,8 @@ namespace AgricultureExpansion.Core
             summary.Processed = true;
 
             SyncWithNativeWorld(saveData, currentDay);
+            var eduMod = University.GetEducationModifiers(saveData.Education);
+            University.ProcessDailyEducationLoans(saveData.Education, currentDay);
 
             foreach (var farm in saveData.Farms)
             {
@@ -286,7 +302,7 @@ namespace AgricultureExpansion.Core
                     // Support equipment electricity
                     elecCost += (farm.LedGrowLightCount * 15f + farm.ClimateControlCount * 32f + farm.ColdStorageCount * 26f + farm.VentilationCount * 18f) * Config.Balance.ElectricityPricePerUnit;
 
-                    float totalDaily = elecCost + maintCost + animalUpkeep;
+                    float totalDaily = (elecCost + maintCost + animalUpkeep) * eduMod.UpkeepCostMultiplier;
                     if (totalDaily > 0.5f)
                     {
                         Economy.TrySpendMoney(totalDaily, "agrifarm_daily_utilities_upkeep", currentDay, showNotification: false);
@@ -297,8 +313,8 @@ namespace AgricultureExpansion.Core
                     }
                 }
 
-                // Biosecurity check
-                if (Biosecurity.ProcessDailyBiosecurity(farm, currentDay, pestRateMultiplier, enablePests, rng))
+                // Biosecurity check (mitigated by Plant Protection / Animal Biosecurity qualifications)
+                if (Biosecurity.ProcessDailyBiosecurity(farm, currentDay, pestRateMultiplier * eduMod.PestRiskMultiplier, enablePests, rng))
                 {
                     summary.AnyPestOutbreak = true;
                 }
@@ -306,6 +322,13 @@ namespace AgricultureExpansion.Core
                 // Refresh routine warnings
                 RebuildRoutineAlerts(farm, currentDay);
             }
+
+            // Section 23: Shared Market & AI Competitors daily cycle
+            summary.CompetitorNewsCount = Competitors.ProcessDailyMarketAndCompetitors(
+                saveData,
+                currentDay,
+                enableCompetitors,
+                competitorAggressiveness);
 
             return summary;
         }

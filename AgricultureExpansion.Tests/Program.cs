@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using AgricultureExpansion.Biosecurity;
 using AgricultureExpansion.Core;
+using AgricultureExpansion.Education;
 using AgricultureExpansion.Farming;
 using AgricultureExpansion.Integration;
 using AgricultureExpansion.Models;
@@ -110,6 +111,14 @@ namespace AgricultureExpansion.Tests
         public CompatibilitySnapshot GetCompatibilityInfo() => new() { IsRLODetected = false, StatusSummary = "Vanilla Rules Active" };
     }
 
+    internal sealed class MockEducationAdapter : IEducationAdapter
+    {
+        public bool IsRLOEducationDetected { get; set; }
+        public string ProviderSummary => IsRLOEducationDetected ? "RLO Co-Existence" : "Standalone";
+        public bool IsPlayerAtUniversityCampus { get; set; }
+        public bool IsPlayerAtHomeComputer { get; set; }
+    }
+
     internal static class Program
     {
         private static int _passed;
@@ -148,7 +157,9 @@ namespace AgricultureExpansion.Tests
                 Assert(config.Animals.Count == 6, $"Expected 6 animals, got {config.Animals.Count}");
                 Assert(config.Recipes.Count == 14, $"Expected 14 recipes, got {config.Recipes.Count}");
                 Assert(config.Equipment.Count == 23, $"Expected 23 equipment, got {config.Equipment.Count}");
-                Assert(config.Balance.SchemaVersion == 1, "Expected schema version 1");
+                Assert(config.Courses.Count == 40, $"Expected 40 university courses, got {config.Courses.Count}");
+                Assert(config.Degrees.Count == 4, $"Expected 4 bachelor degrees, got {config.Degrees.Count}");
+                Assert(config.Balance.SchemaVersion == 1, "Expected balance schema version 1");
             });
 
             RunTest("2. POC A - Hydroponics consumes real seeds/water/nutrients and harvests Lettuce into storage", () =>
@@ -402,7 +413,103 @@ namespace AgricultureExpansion.Tests
                 // Roundtrip JSON
                 string json = FarmSaveManager.Serialize(save);
                 var restored = FarmSaveManager.DeserializeAndMigrate(json);
-                Assert(restored.SchemaVersion == 1 && restored.Farms.Count == 1 && restored.LastProcessedDay == 5, "Save/Load roundtrip mismatch");
+                Assert(restored.SchemaVersion == 2 && restored.Farms.Count == 1 && restored.LastProcessedDay == 5, "Save/Load roundtrip mismatch");
+            });
+
+            RunTest("8. Section 23 - Dynamic AI Competitors, Shared Market Elasticity, Share & Bankruptcy", () =>
+            {
+                var world = new MockWorldAdapter();
+                var econ = new MockEconomyAdapter();
+                var coord = new FarmSimulationCoordinator(config, world, econ);
+                var save = new FarmSaveData();
+
+                coord.Competitors.EnsureInitialized(save, 1);
+                Assert(save.Competitors.Count == 6, $"Expected 6 competitor profiles, got {save.Competitors.Count}");
+                Assert(save.MarketSnapshots.Count >= 8, "Expected tracked market products");
+
+                // Simulate 5 days with player supplying 120 lettuce/day
+                var playerSupply = new Dictionary<string, int> { ["ba:itemname_lettuce"] = 120 };
+                for (int d = 1; d <= 5; d++)
+                    coord.Competitors.ProcessDailyMarketAndCompetitors(save, d, true, 1.0f, playerSupply);
+
+                var lettuceMarket = save.MarketSnapshots.First(m => m.ProductId == "ba:itemname_lettuce");
+                Assert(lettuceMarket.PlayerDailySales > 0 && lettuceMarket.CompetitorDailySales > 0, "Both player and AI must compete for sales");
+                Assert(Math.Abs((lettuceMarket.PlayerMarketSharePct + lettuceMarket.CompetitorMarketSharePct) - 100f) <= 0.5f, "Market share must sum to ~100%");
+
+                // Force sustained loss on one competitor to verify closure rule
+                var victim = save.Competitors[0];
+                victim.CashBalance = 10f;
+                victim.ConsecutiveLossDays = config.CompetitorSettings.ConsecutiveLossDaysForClosure;
+                coord.Competitors.ProcessDailyMarketAndCompetitors(save, 6, true, 1.0f, playerSupply);
+                Assert(victim.LifecycleStatus == CompetitorLifecycleStatus.Closed, "Bankrupt competitor must close cleanly");
+            });
+
+            RunTest("9. Section 24 - Agricultural University POC (HRT201 On-Campus/Online, HW, Practical, Exam, Retake, Loan)", () =>
+            {
+                var world = new MockWorldAdapter();
+                var econ = new MockEconomyAdapter();
+                var eduAdapter = new MockEducationAdapter();
+                var coord = new FarmSimulationCoordinator(config, world, econ, eduAdapter);
+                var save = new FarmSaveData();
+
+                // Prerequisite check: HRT201 requires HRT101
+                Assert(!coord.University.TryEnrollCourse(save.Education, "HRT201", LearningMethod.OnCampus, false, 1, out _), "HRT201 must block without HRT101");
+
+                // Enroll & Pass HRT101 via Education Loan (Day 1 = Mon 11:00-13:00, On-Campus)
+                Assert(coord.University.TryEnrollCourse(save.Education, "HRT101", LearningMethod.OnCampus, true, 1, out _), "Should enroll HRT101 with loan");
+                Assert(save.Education.OutstandingLoanBalance > 0f, "Education loan must create balance");
+
+                // Enforce campus location for On-Campus class
+                eduAdapter.IsPlayerAtUniversityCampus = false;
+                Assert(!coord.University.TryAttendScheduledClass(save.Education, "HRT101", 1, 11, 5, true, out _), "On-Campus attendance must fail when away from campus");
+
+                eduAdapter.IsPlayerAtUniversityCampus = true;
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT101", 1, 11, 5, true, out _), "Attend HRT101 Class 1");
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT101", 8, 11, 10, true, out _), "Attend HRT101 Class 2");
+                Assert(coord.University.TryTakeExam(save.Education, "HRT101", false, 85f, true, out _), "Take HRT101 Midterm");
+                Assert(coord.University.TryTakeExam(save.Education, "HRT101", true, 90f, true, out _), "Take HRT101 Final");
+                Assert(coord.University.IsCoursePassed(save.Education, "HRT101"), "HRT101 should be passed");
+
+                // Now enroll in POC course HRT201 Online (Day 2 = Tue 13:00-15:00)
+                Assert(coord.University.TryEnrollCourse(save.Education, "HRT201", LearningMethod.Online, false, 9, out _), "Should enroll HRT201 Online");
+
+                // Online requires Home Computer
+                eduAdapter.IsPlayerAtHomeComputer = false;
+                Assert(!coord.University.TryAttendScheduledClass(save.Education, "HRT201", 9, 13, 5, true, out _), "Online class must require Home Computer");
+
+                eduAdapter.IsPlayerAtHomeComputer = true;
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT201", 9, 13, 5, true, out _), "Attend HRT201 Class 1");
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT201", 16, 13, 5, true, out _), "Attend HRT201 Class 2");
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT201", 23, 13, 5, true, out _), "Attend HRT201 Class 3");
+
+                var hrt201 = save.Education.Enrollments.First(e => e.CourseId == "HRT201");
+                Assert(hrt201.Assignments.Count == 3 && hrt201.Assignments[0].Title.Contains("NFT"), "HRT201 must release progressive NFT assignments");
+                Assert(coord.University.TrySubmitAssignment(save.Education, "HRT201", hrt201.Assignments[0].AssignmentId, 10, 92f, out _), "Submit HW1");
+
+                // Practical training requires a real hydroponic_rack in a player farm
+                Assert(!coord.University.TryCompletePracticalTraining(save, "HRT201", out _), "Practical must fail without hydroponic_rack");
+                save.Farms.Add(new FarmFacilityData
+                {
+                    AddressKey = "1|farm",
+                    Stations = new List<FarmStationState> { new() { InstanceId = "r1", EquipmentId = "hydroponic_rack", IsEnabled = true } }
+                });
+                Assert(coord.University.TryCompletePracticalTraining(save, "HRT201", out _), "Practical must pass with active hydroponic_rack");
+
+                // Fail first attempt (low exam score) -> 0 credits -> Retake -> Pass!
+                Assert(coord.University.TryTakeExam(save.Education, "HRT201", false, 20f, false, out _), "Low Midterm");
+                Assert(coord.University.TryTakeExam(save.Education, "HRT201", true, 15f, false, out _), "Low Final");
+                Assert(hrt201.Status == CourseEnrollmentStatus.Failed && hrt201.CreditsEarned == 0, "Failed course must grant 0 credits");
+
+                // Retake HRT201
+                Assert(coord.University.TryEnrollCourse(save.Education, "HRT201", LearningMethod.Online, false, 24, out _), "Retake HRT201 must succeed");
+                Assert(hrt201.RetakeCount == 1, "Retake count must increment");
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT201", 30, 13, 0, true, out _), "Retake Class 1");
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT201", 37, 13, 0, true, out _), "Retake Class 2");
+                Assert(coord.University.TryAttendScheduledClass(save.Education, "HRT201", 44, 13, 0, true, out _), "Retake Class 3");
+                Assert(coord.University.TryCompletePracticalTraining(save, "HRT201", out _), "Retake Practical");
+                Assert(coord.University.TryTakeExam(save.Education, "HRT201", false, 88f, false, out _), "Retake Midterm");
+                Assert(coord.University.TryTakeExam(save.Education, "HRT201", true, 92f, false, out _), "Retake Final");
+                Assert(coord.University.IsCoursePassed(save.Education, "HRT201") && hrt201.CreditsEarned == 4, "Retake must pass and award 4 credits");
             });
 
             Console.WriteLine($"\n=== Test Summary: {_passed} passed, {_failed} failed ===");

@@ -96,14 +96,18 @@
   "agrifarm.options.require_staff": "Require On-Shift Staff for Farm Work",
   "agrifarm.options.enable_pests": "Enable Pest, Disease & Biosecurity Events",
   "agrifarm.options.enable_upkeep": "Enable Daily Utilities & Equipment Maintenance",
+  "agrifarm.options.enable_competitors": "Enable Dynamic AI Farming Competitors",
+  "agrifarm.options.enable_education": "Enable Agricultural University & Education",
   "agrifarm.options.growth_speed": "Crop & Animal Growth Speed",
   "agrifarm.options.pest_rate": "Pest & Disease Risk Rate",
+  "agrifarm.options.comp_agg": "Competitor Aggressiveness",
   "agrifarm.options.percent_value": "{0}%",
   "agrifarm.options.debug_logs": "Enable Debug Logging",
 
   "agrifarm.notif.harvest_ready": "Farm harvest deposited into physical storage racks!",
   "agrifarm.notif.pest_outbreak": "Biosecurity Alert! Pest or disease detected at your farm.",
   "agrifarm.notif.storage_full": "Farm storage racks are full! Place more storage or ship produce out.",
+  "agrifarm.notif.class_starting": "Your Agricultural University class is starting now! Check your timetable.",
 
   "agrifarm.ui.title": "Agriculture & Farming Manager",
   "agrifarm.ui.button": "FARM",

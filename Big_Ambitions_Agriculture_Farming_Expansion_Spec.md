@@ -1,4 +1,5 @@
 # Big Ambitions – Agriculture & Farming Expansion
+
 ## Mod Design & Implementation Specification
 
 **ชื่อโครงการ:** Agriculture & Farming Expansion  
@@ -8,7 +9,6 @@
 **สถานะ:** Feature specification – ต้องตรวจสอบ Mod SDK/API จริงก่อนเริ่ม implementation
 
 > **ข้อกำหนดหลักด้าน Gameplay (ห้ามตีความผิด):** ฟาร์มต้องเป็นกิจการแบบ Physical / In-World Simulation ผู้เล่นเช่าอาคารโรงงานหรือ Warehouse แล้วนำอุปกรณ์ไปวาง จัด Layout และเชื่อมพื้นที่ทำงานภายในอาคารจริง พนักงานต้องเดินไปทำงานกับอุปกรณ์และพื้นที่ที่เกี่ยวข้อง การผลิตเกิดจากวัตถุดิบ อุปกรณ์ เวลา และการทำงานของพนักงาน **ห้ามทำเป็นหน้าต่าง UI ที่กดปุ่มแล้วสร้างสินค้า/รับผลผลิตทันที** UI ใช้สำหรับดูข้อมูล ตั้งค่าการทำงาน และจัดการธุรกิจเท่านั้น
-
 
 ---
 
@@ -40,15 +40,15 @@
 
 ให้เพิ่ม Business Type ใหม่ โดยแยก ID และ Namespace จาก Vanilla และ RLO
 
-| Business Type | รายละเอียด |
-|---|---|
-| Hydroponic Farm | ฟาร์มปลูกพืชระบบน้ำ |
-| Greenhouse Farm | ฟาร์มโรงเรือน |
-| Orchard | สวนผลไม้ |
-| Poultry Farm | ฟาร์มไก่และสัตว์ปีก |
-| Dairy Farm | ฟาร์มโคนม/แพะนม |
-| Livestock Farm | ฟาร์มหมู วัว และสัตว์เนื้อ |
-| Processing Facility | โรงงานแปรรูปผลผลิต |
+| Business Type          | รายละเอียด                     |
+| ---------------------- | ------------------------------ |
+| Hydroponic Farm        | ฟาร์มปลูกพืชระบบน้ำ            |
+| Greenhouse Farm        | ฟาร์มโรงเรือน                  |
+| Orchard                | สวนผลไม้                       |
+| Poultry Farm           | ฟาร์มไก่และสัตว์ปีก            |
+| Dairy Farm             | ฟาร์มโคนม/แพะนม                |
+| Livestock Farm         | ฟาร์มหมู วัว และสัตว์เนื้อ     |
+| Processing Facility    | โรงงานแปรรูปผลผลิต             |
 | Distribution Warehouse | คลังสินค้าและศูนย์กระจายสินค้า |
 
 **ข้อกำหนด:** หากเกมหรือ RLO มีระบบประเภทธุรกิจที่นำกลับมาใช้ได้ ให้พิจารณา Reuse ก่อนสร้างระบบใหม่ แต่ต้องไม่ใช้ ID ซ้ำหรือแก้ไขข้อมูลของ Mod อื่นโดยตรง
@@ -70,16 +70,16 @@
 
 ### 3.2 รายการพืชเริ่มต้น
 
-| พืช | ระยะเวลาเติบโต (ค่าตั้งต้นเพื่อ Balance) | ผลผลิตหลัก | หมายเหตุ |
-|---|---:|---|---|
-| Lettuce | 3–5 วัน | ผักสลัด | รอบผลิตเร็ว |
-| Spinach | 4–6 วัน | ผักโขม | ใช้พื้นที่น้อย |
-| Tomato | 6–9 วัน | มะเขือเทศ | ต้องมีค้ำต้น |
-| Cucumber | 6–9 วัน | แตงกวา | ต้องใช้ระบบน้ำหยด |
-| Strawberry | 8–12 วัน | สตรอว์เบอร์รี | ราคาขายสูงกว่า แต่ดูแลมาก |
-| Bell Pepper | 8–12 วัน | พริกหวาน | ผลผลิตต่อรอบปานกลาง |
-| Basil | 3–5 วัน | โหระพา | ใช้พื้นที่น้อย |
-| Mushroom | 5–8 วัน | เห็ด | เป็นห้องเพาะเฉพาะ ไม่ใช่ Hydroponics โดยตรง |
+| พืช         | ระยะเวลาเติบโต (ค่าตั้งต้นเพื่อ Balance) | ผลผลิตหลัก    | หมายเหตุ                                    |
+| ----------- | ---------------------------------------: | ------------- | ------------------------------------------- |
+| Lettuce     |                                  3–5 วัน | ผักสลัด       | รอบผลิตเร็ว                                 |
+| Spinach     |                                  4–6 วัน | ผักโขม        | ใช้พื้นที่น้อย                              |
+| Tomato      |                                  6–9 วัน | มะเขือเทศ     | ต้องมีค้ำต้น                                |
+| Cucumber    |                                  6–9 วัน | แตงกวา        | ต้องใช้ระบบน้ำหยด                           |
+| Strawberry  |                                 8–12 วัน | สตรอว์เบอร์รี | ราคาขายสูงกว่า แต่ดูแลมาก                   |
+| Bell Pepper |                                 8–12 วัน | พริกหวาน      | ผลผลิตต่อรอบปานกลาง                         |
+| Basil       |                                  3–5 วัน | โหระพา        | ใช้พื้นที่น้อย                              |
+| Mushroom    |                                  5–8 วัน | เห็ด          | เป็นห้องเพาะเฉพาะ ไม่ใช่ Hydroponics โดยตรง |
 
 ระยะเวลาในตารางเป็นค่าตั้งต้นสำหรับการทดสอบ ไม่ใช่ข้อมูลยืนยันจากเกม ต้องปรับตามเวลาในเกมและเศรษฐกิจจริง
 
@@ -110,12 +110,12 @@
 
 ### 3.4 ระดับคุณภาพ
 
-| Quality | เงื่อนไขตัวอย่าง | ผลกระทบ |
-|---|---|---|
-| Poor | ขาดน้ำ/สารอาหาร หรืออุปกรณ์เสื่อม | ราคาขายต่ำ |
-| Normal | สภาพการผลิตปกติ | ราคามาตรฐาน |
-| Good | ควบคุมสภาพแวดล้อมได้ดี | ราคาขายเพิ่ม |
-| Premium | อุปกรณ์ดีและดูแลสม่ำเสมอ | ราคาขายสูง |
+| Quality | เงื่อนไขตัวอย่าง                  | ผลกระทบ      |
+| ------- | --------------------------------- | ------------ |
+| Poor    | ขาดน้ำ/สารอาหาร หรืออุปกรณ์เสื่อม | ราคาขายต่ำ   |
+| Normal  | สภาพการผลิตปกติ                   | ราคามาตรฐาน  |
+| Good    | ควบคุมสภาพแวดล้อมได้ดี            | ราคาขายเพิ่ม |
+| Premium | อุปกรณ์ดีและดูแลสม่ำเสมอ          | ราคาขายสูง   |
 
 คุณภาพต้องมีเพดานและสูตรที่ตรวจสอบได้ ไม่ควรทำให้ผู้เล่นผลิตสินค้า Premium ได้ตลอดโดยไม่มีต้นทุนเพิ่ม
 
@@ -127,14 +127,14 @@
 
 ### รายการผลไม้
 
-| ต้นไม้ | ผลผลิต | คุณสมบัติ |
-|---|---|---|
-| Apple Tree | Apple | ผลผลิตตามรอบ |
-| Orange Tree | Orange | ผลผลิตตามรอบ |
-| Banana Tree | Banana | ผลผลิตต่อเนื่องตามรอบ |
-| Grape Vine | Grapes | รองรับการแปรรูปเป็นน้ำองุ่น |
-| Lemon Tree | Lemon | ใช้เป็นวัตถุดิบอาหาร |
-| Mango Tree | Mango | ผลผลิตราคาสูงตาม Balance |
+| ต้นไม้      | ผลผลิต | คุณสมบัติ                   |
+| ----------- | ------ | --------------------------- |
+| Apple Tree  | Apple  | ผลผลิตตามรอบ                |
+| Orange Tree | Orange | ผลผลิตตามรอบ                |
+| Banana Tree | Banana | ผลผลิตต่อเนื่องตามรอบ       |
+| Grape Vine  | Grapes | รองรับการแปรรูปเป็นน้ำองุ่น |
+| Lemon Tree  | Lemon  | ใช้เป็นวัตถุดิบอาหาร        |
+| Mango Tree  | Mango  | ผลผลิตราคาสูงตาม Balance    |
 
 ### กลไกสวนผลไม้
 
@@ -154,14 +154,14 @@
 
 ### 5.1 ประเภทสัตว์
 
-| สัตว์ | ผลผลิต | ผลพลอยได้ |
-|---|---|---|
-| Chicken | Eggs | Feathers (Optional) |
-| Dairy Cow | Milk | Manure |
-| Meat Cow | Beef | Hide / Manure |
-| Pig | Pork | Manure |
-| Goat | Goat Milk | Manure |
-| Sheep | Wool | Manure |
+| สัตว์     | ผลผลิต    | ผลพลอยได้           |
+| --------- | --------- | ------------------- |
+| Chicken   | Eggs      | Feathers (Optional) |
+| Dairy Cow | Milk      | Manure              |
+| Meat Cow  | Beef      | Hide / Manure       |
+| Pig       | Pork      | Manure              |
+| Goat      | Goat Milk | Manure              |
+| Sheep     | Wool      | Manure              |
 
 แยกสัตว์เพื่อผลิตนมกับสัตว์เพื่อผลิตเนื้อ หากจำเป็น เพื่อให้ผู้เล่นเลือก Business Model ได้ชัดเจน
 
@@ -191,15 +191,15 @@
 
 ### 5.3 ผลผลิตจากสัตว์
 
-| Product | แหล่งผลิต | หน่วยตัวอย่าง |
-|---|---|---|
-| Eggs | Chicken | กล่อง |
-| Milk | Dairy Cow | ลิตร/ขวด |
-| Goat Milk | Goat | ลิตร/ขวด |
-| Beef | Meat Cow | กิโลกรัม/แพ็ก |
-| Pork | Pig | กิโลกรัม/แพ็ก |
-| Wool | Sheep | กิโลกรัม/มัด |
-| Manure | สัตว์ทุกชนิด | กระสอบ |
+| Product   | แหล่งผลิต    | หน่วยตัวอย่าง |
+| --------- | ------------ | ------------- |
+| Eggs      | Chicken      | กล่อง         |
+| Milk      | Dairy Cow    | ลิตร/ขวด      |
+| Goat Milk | Goat         | ลิตร/ขวด      |
+| Beef      | Meat Cow     | กิโลกรัม/แพ็ก |
+| Pork      | Pig          | กิโลกรัม/แพ็ก |
+| Wool      | Sheep        | กิโลกรัม/มัด  |
+| Manure    | สัตว์ทุกชนิด | กระสอบ        |
 
 **ประเด็นสำคัญด้าน Gameplay:** การผลิตเนื้อสัตว์ต้องมีขั้นตอนแปรรูป/โรงฆ่าสัตว์ตามขอบเขตที่เกมและระบบ Mod อนุญาต ไม่ควรทำให้สัตว์กลายเป็นสินค้าเนื้อโดยไม่มีต้นทุนหรือกระบวนการใด ๆ
 
@@ -211,17 +211,17 @@
 
 เพิ่มสายการผลิตเพื่อเพิ่มมูลค่าสินค้าและเชื่อมฟาร์มกับธุรกิจอื่น
 
-| วัตถุดิบ | เครื่องจักร/กระบวนการ | สินค้า |
-|---|---|---|
-| Milk | Pasteurizer / Bottling Line | Bottled Milk |
-| Milk | Dairy Processing | Cheese / Yogurt |
-| Fruit | Juicer | Fruit Juice |
-| Fruit | Packing Line | Packed Fruit |
-| Tomato | Food Processing | Tomato Sauce |
-| Wheat/Grain (Future) | Milling | Flour |
-| Eggs | Sorting / Packing | Egg Carton |
-| Meat | Butchery / Packing | Packed Meat |
-| Wool | Textile Processing | Yarn |
+| วัตถุดิบ             | เครื่องจักร/กระบวนการ       | สินค้า          |
+| -------------------- | --------------------------- | --------------- |
+| Milk                 | Pasteurizer / Bottling Line | Bottled Milk    |
+| Milk                 | Dairy Processing            | Cheese / Yogurt |
+| Fruit                | Juicer                      | Fruit Juice     |
+| Fruit                | Packing Line                | Packed Fruit    |
+| Tomato               | Food Processing             | Tomato Sauce    |
+| Wheat/Grain (Future) | Milling                     | Flour           |
+| Eggs                 | Sorting / Packing           | Egg Carton      |
+| Meat                 | Butchery / Packing          | Packed Meat     |
+| Wool                 | Textile Processing          | Yarn            |
 
 ให้แยก **Raw Materials**, **Intermediate Goods** และ **Finished Goods** อย่างชัดเจน
 
@@ -275,6 +275,7 @@ Output:
 ### 7.2 รายการอุปกรณ์
 
 **Hydroponics**
+
 - Hydroponic Rack
 - Grow Tray
 - Water Tank
@@ -285,12 +286,14 @@ Output:
 - Vertical Rack
 
 **Orchard**
+
 - Irrigation System
 - Fertilizer Storage
 - Harvesting Tools
 - Packing Table
 
 **Livestock**
+
 - Animal Pen
 - Feeding Trough
 - Water Trough
@@ -300,6 +303,7 @@ Output:
 - Cleaning Equipment
 
 **Processing**
+
 - Washing Machine
 - Sorting Machine
 - Juicer
@@ -330,18 +334,18 @@ Output:
 
 ตำแหน่งงานที่ต้องการ:
 
-| Job Role | หน้าที่ |
-|---|---|
-| Farm Worker | ดูแลพืชและเก็บเกี่ยว |
-| Greenhouse Technician | ดูแลระบบ Hydroponics |
-| Orchard Worker | ดูแลและเก็บผลไม้ |
-| Livestock Worker | ให้อาหารและดูแลสัตว์ |
-| Veterinarian (Optional) | ดูแลสุขภาพสัตว์ |
-| Production Operator | ควบคุมเครื่องจักรแปรรูป |
-| Packaging Worker | บรรจุสินค้า |
-| Warehouse Worker | จัดเก็บและเตรียมสินค้า |
-| Logistics Worker | ขนส่งสินค้า (ถ้าระบบรองรับ) |
-| Farm Manager | บริหารกิจการ (ถ้าระบบเกมรองรับ) |
+| Job Role                | หน้าที่                         |
+| ----------------------- | ------------------------------- |
+| Farm Worker             | ดูแลพืชและเก็บเกี่ยว            |
+| Greenhouse Technician   | ดูแลระบบ Hydroponics            |
+| Orchard Worker          | ดูแลและเก็บผลไม้                |
+| Livestock Worker        | ให้อาหารและดูแลสัตว์            |
+| Veterinarian (Optional) | ดูแลสุขภาพสัตว์                 |
+| Production Operator     | ควบคุมเครื่องจักรแปรรูป         |
+| Packaging Worker        | บรรจุสินค้า                     |
+| Warehouse Worker        | จัดเก็บและเตรียมสินค้า          |
+| Logistics Worker        | ขนส่งสินค้า (ถ้าระบบรองรับ)     |
+| Farm Manager            | บริหารกิจการ (ถ้าระบบเกมรองรับ) |
 
 ### กฎพนักงาน
 
@@ -551,12 +555,12 @@ Distribution Warehouse
 
 ### ตัวอย่าง Tier ของกิจการ
 
-| Tier | รูปแบบ | เป้าหมาย |
-|---|---|---|
-| Small | โรงเรือนเล็ก/เลี้ยงสัตว์จำนวนน้อย | เริ่มต้นธุรกิจ |
-| Medium | หลายโรงเรือน/ฟาร์มเฉพาะทาง | สร้างกำไรสม่ำเสมอ |
-| Large | ฟาร์มหลายประเภท/มีโรงงานแปรรูป | ผลิตเชิงพาณิชย์ |
-| Industrial | ฟาร์มขนาดใหญ่และคลังสินค้า | Supply Chain เต็มรูปแบบ |
+| Tier       | รูปแบบ                            | เป้าหมาย                |
+| ---------- | --------------------------------- | ----------------------- |
+| Small      | โรงเรือนเล็ก/เลี้ยงสัตว์จำนวนน้อย | เริ่มต้นธุรกิจ          |
+| Medium     | หลายโรงเรือน/ฟาร์มเฉพาะทาง        | สร้างกำไรสม่ำเสมอ       |
+| Large      | ฟาร์มหลายประเภท/มีโรงงานแปรรูป    | ผลิตเชิงพาณิชย์         |
+| Industrial | ฟาร์มขนาดใหญ่และคลังสินค้า        | Supply Chain เต็มรูปแบบ |
 
 ตัวเลขราคา ปริมาณผลิต และเงินเดือนทั้งหมดต้องผ่านการทดสอบกับเศรษฐกิจ Vanilla และ RLO แยกกัน
 
@@ -660,16 +664,16 @@ AgricultureExpansion
 
 ```json
 {
-  "id": "lettuce",
-  "displayName": "Lettuce",
-  "category": "Vegetable",
-  "growthDuration": 4,
-  "waterPerCycle": 2,
-  "nutrientPerCycle": 1,
-  "electricityPerCycle": 1,
-  "baseYield": 8,
-  "baseQuality": "Normal",
-  "supportedSystems": ["NFT", "DWC", "Vertical"]
+	"id": "lettuce",
+	"displayName": "Lettuce",
+	"category": "Vegetable",
+	"growthDuration": 4,
+	"waterPerCycle": 2,
+	"nutrientPerCycle": 1,
+	"electricityPerCycle": 1,
+	"baseYield": 8,
+	"baseQuality": "Normal",
+	"supportedSystems": ["NFT", "DWC", "Vertical"]
 }
 ```
 
@@ -677,20 +681,20 @@ AgricultureExpansion
 
 ```json
 {
-  "id": "chicken",
-  "displayName": "Chicken",
-  "category": "Poultry",
-  "purchaseCost": 100,
-  "feedPerCycle": 1,
-  "waterPerCycle": 1,
-  "spaceRequired": 1,
-  "products": [
-    {
-      "productId": "egg",
-      "quantity": 1,
-      "interval": 1
-    }
-  ]
+	"id": "chicken",
+	"displayName": "Chicken",
+	"category": "Poultry",
+	"purchaseCost": 100,
+	"feedPerCycle": 1,
+	"waterPerCycle": 1,
+	"spaceRequired": 1,
+	"products": [
+		{
+			"productId": "egg",
+			"quantity": 1,
+			"interval": 1
+		}
+	]
 }
 ```
 
@@ -908,6 +912,7 @@ AgricultureExpansion/
 เพื่อให้มีโอกาสพัฒนาเสร็จและทดสอบได้จริง ควรเริ่มจากระบบเล็กก่อน:
 
 **MVP 1: Hydroponics**
+
 - ธุรกิจ Hydroponic Farm
 - Lettuce, Tomato, Strawberry
 - Grow Rack, Water Tank, LED Light
@@ -915,12 +920,14 @@ AgricultureExpansion/
 - ปลูก → เติบโต → เก็บเกี่ยว → Inventory
 
 **MVP 2: Livestock**
+
 - Chicken และ Dairy Cow
 - Feed / Water / Care
 - Eggs และ Milk
 - Inventory Integration
 
 **MVP 3: Processing**
+
 - Bottled Milk
 - Fruit Juice
 - Packed Vegetables
@@ -931,7 +938,6 @@ AgricultureExpansion/
 ---
 
 **End of Specification**
-
 
 ---
 
@@ -1013,6 +1019,7 @@ Dashboard อนุญาตให้ใช้ดูข้อมูล เช่
 ### ตัวอย่างกิจกรรมพนักงาน
 
 **Hydroponic Worker**
+
 1. เดินจากจุดพัก/จุดเริ่มงานไปยังชั้นปลูก
 2. ตรวจดูแปลงปลูก
 3. เติมน้ำหรือสารอาหารเมื่อจำเป็น
@@ -1021,6 +1028,7 @@ Dashboard อนุญาตให้ใช้ดูข้อมูล เช่
 6. นำผลผลิตไปยังจุดล้าง/คัดแยก/คลัง
 
 **Livestock Worker**
+
 1. เดินไปยังพื้นที่เลี้ยงสัตว์
 2. เติมอาหารและน้ำ
 3. ตรวจความสะอาดและสุขภาพสัตว์
@@ -1029,6 +1037,7 @@ Dashboard อนุญาตให้ใช้ดูข้อมูล เช่
 6. ทำความสะอาดพื้นที่เลี้ยง
 
 **Production / Packing Worker**
+
 1. รับวัตถุดิบจากจุดจัดเก็บ
 2. เดินไปยังเครื่องจักร
 3. ป้อนวัตถุดิบเข้าเครื่อง
@@ -1076,15 +1085,15 @@ Dashboard อนุญาตให้ใช้ดูข้อมูล เช่
 
 ก่อนเพิ่ม Product ID ใหม่ ให้ Agent สำรวจ Product Catalog ของเกมและ RLO ที่ติดตั้งอยู่ แล้วทำตาราง Mapping:
 
-| Use Case | วัตถุดิบที่ต้องค้นหาในเกมก่อน | หากไม่มี |
-|---|---|---|
-| ปลูกพืช | Seeds, Seedling, Fertilizer, Water หรือสินค้าที่มีความหมายใกล้เคียง | เพิ่มเฉพาะรายการที่จำเป็น |
-| อาหารไก่ | Grain, Corn, Seeds หรือวัตถุดิบอาหารที่เกมมี | สร้าง Poultry Feed |
-| อาหารวัว/แพะ | Hay, Grass, Feed หรือพืชอาหารสัตว์ที่เกมมี | สร้าง Livestock Feed |
-| อาหารหมู | Vegetables, Grain, Feed หรือวัตถุดิบอาหารที่เกมมี | สร้าง Pig Feed |
-| บรรจุไข่/ผลไม้ | Box, Carton, Packaging หรือ Container ที่มีอยู่ | เพิ่ม Packaging Item |
-| แปรรูปนม | Milk และ Bottle/Container ที่มีอยู่ | เพิ่มเฉพาะวัตถุดิบที่ขาด |
-| ทำปุ๋ย | Manure / Compost / Fertilizer ที่มีอยู่ | เพิ่มสูตร Compost |
+| Use Case       | วัตถุดิบที่ต้องค้นหาในเกมก่อน                                       | หากไม่มี                  |
+| -------------- | ------------------------------------------------------------------- | ------------------------- |
+| ปลูกพืช        | Seeds, Seedling, Fertilizer, Water หรือสินค้าที่มีความหมายใกล้เคียง | เพิ่มเฉพาะรายการที่จำเป็น |
+| อาหารไก่       | Grain, Corn, Seeds หรือวัตถุดิบอาหารที่เกมมี                        | สร้าง Poultry Feed        |
+| อาหารวัว/แพะ   | Hay, Grass, Feed หรือพืชอาหารสัตว์ที่เกมมี                          | สร้าง Livestock Feed      |
+| อาหารหมู       | Vegetables, Grain, Feed หรือวัตถุดิบอาหารที่เกมมี                   | สร้าง Pig Feed            |
+| บรรจุไข่/ผลไม้ | Box, Carton, Packaging หรือ Container ที่มีอยู่                     | เพิ่ม Packaging Item      |
+| แปรรูปนม       | Milk และ Bottle/Container ที่มีอยู่                                 | เพิ่มเฉพาะวัตถุดิบที่ขาด  |
+| ทำปุ๋ย         | Manure / Compost / Fertilizer ที่มีอยู่                             | เพิ่มสูตร Compost         |
 
 **ข้อห้าม:** ชื่อตัวอย่างข้างต้นเป็นคำค้นหาและแนวคิด ไม่ได้ยืนยันว่า Product เหล่านี้มีอยู่ในเกมจริง Agent ต้องตรวจสอบ Catalog จากเกม/Mod ที่ติดตั้งก่อนเลือกใช้
 
@@ -1193,26 +1202,26 @@ Hay / Grass / Existing Feed Product
 
 ### ปัญหาที่เกี่ยวกับพืช
 
-| Problem | สาเหตุ/เงื่อนไขตัวอย่าง | ผลกระทบ |
-|---|---|---|
-| Aphids | ความสะอาดต่ำ/ความเสี่ยงสะสม | พืชโตช้าหรือคุณภาพลด |
-| Whiteflies | ความเสี่ยงแมลงในโรงเรือน | ผลผลิตลดลง |
-| Spider Mites | สภาพแวดล้อมไม่เหมาะสม | ใบเสียหาย/ผลผลิตลด |
-| Fungal Disease | ความชื้นหรือสุขอนามัยไม่เหมาะสม | พืชป่วยและอาจแพร่ไปแปลงใกล้เคียง |
-| Nutrient Deficiency | สารอาหารไม่พอ | เติบโตช้า/คุณภาพต่ำ |
-| Water Failure | ปั๊มหรือระบบน้ำขัดข้อง | พืชขาดน้ำ |
-| Power Failure | ไฟฟ้าขัดข้อง | ไฟปลูก/ระบบควบคุมหยุดทำงาน |
+| Problem             | สาเหตุ/เงื่อนไขตัวอย่าง         | ผลกระทบ                          |
+| ------------------- | ------------------------------- | -------------------------------- |
+| Aphids              | ความสะอาดต่ำ/ความเสี่ยงสะสม     | พืชโตช้าหรือคุณภาพลด             |
+| Whiteflies          | ความเสี่ยงแมลงในโรงเรือน        | ผลผลิตลดลง                       |
+| Spider Mites        | สภาพแวดล้อมไม่เหมาะสม           | ใบเสียหาย/ผลผลิตลด               |
+| Fungal Disease      | ความชื้นหรือสุขอนามัยไม่เหมาะสม | พืชป่วยและอาจแพร่ไปแปลงใกล้เคียง |
+| Nutrient Deficiency | สารอาหารไม่พอ                   | เติบโตช้า/คุณภาพต่ำ              |
+| Water Failure       | ปั๊มหรือระบบน้ำขัดข้อง          | พืชขาดน้ำ                        |
+| Power Failure       | ไฟฟ้าขัดข้อง                    | ไฟปลูก/ระบบควบคุมหยุดทำงาน       |
 
 ### ปัญหาที่เกี่ยวกับสัตว์
 
-| Problem | สาเหตุ/เงื่อนไขตัวอย่าง | ผลกระทบ |
-|---|---|---|
-| Dirty Pen | ทำความสะอาดไม่สม่ำเสมอ | สุขภาพสัตว์และผลผลิตลด |
-| Feed Shortage | อาหารสัตว์หมด | ผลผลิตลด/สัตว์เครียด |
-| Water Shortage | น้ำไม่พอ | สุขภาพลด |
-| Illness | สุขภาพ/ความสะอาดไม่ดีหรือเหตุการณ์สุ่ม | ต้องแยกดูแล/รักษา |
-| Pest Infestation | สุขอนามัยต่ำ | สัตว์เครียดและเสี่ยงโรค |
-| Ventilation Failure | ระบบระบายอากาศเสีย | ประสิทธิภาพลด |
+| Problem             | สาเหตุ/เงื่อนไขตัวอย่าง                | ผลกระทบ                 |
+| ------------------- | -------------------------------------- | ----------------------- |
+| Dirty Pen           | ทำความสะอาดไม่สม่ำเสมอ                 | สุขภาพสัตว์และผลผลิตลด  |
+| Feed Shortage       | อาหารสัตว์หมด                          | ผลผลิตลด/สัตว์เครียด    |
+| Water Shortage      | น้ำไม่พอ                               | สุขภาพลด                |
+| Illness             | สุขภาพ/ความสะอาดไม่ดีหรือเหตุการณ์สุ่ม | ต้องแยกดูแล/รักษา       |
+| Pest Infestation    | สุขอนามัยต่ำ                           | สัตว์เครียดและเสี่ยงโรค |
+| Ventilation Failure | ระบบระบายอากาศเสีย                     | ประสิทธิภาพลด           |
 
 ### วิธีป้องกันและแก้ไข
 
@@ -1264,6 +1273,7 @@ Hay / Grass / Existing Feed Product
 - Interact ที่ Storage เพื่อดูสินค้าและความจุ
 
 UI ของอุปกรณ์ใช้สำหรับ:
+
 - เลือกชนิดงาน/สูตร
 - ตั้ง Priority
 - ดูสถานะและข้อมูล
@@ -1289,6 +1299,7 @@ UI **ห้าม** สร้างผลผลิตหรือข้ามข
 ก่อนพัฒนาเนื้อหาทั้งหมด Agent ต้องทำ Vertical Slice ขนาดเล็กเพื่อพิสูจน์ระบบจริง:
 
 **POC A – Hydroponics**
+
 - วาง Hydroponic Rack ใน Warehouse
 - กำหนดให้ปลูก Lettuce
 - ใช้ Seed/Water/Nutrient จาก Inventory จริง
@@ -1297,6 +1308,7 @@ UI **ห้าม** สร้างผลผลิตหรือข้ามข
 - ผลผลิตปรากฏใน Inventory จริง
 
 **POC B – Livestock**
+
 - วาง Chicken Pen และ Feed Trough
 - ซื้อ/จัดไก่เข้าพื้นที่
 - ใช้อาหารและน้ำจาก Stock จริง
@@ -1304,6 +1316,7 @@ UI **ห้าม** สร้างผลผลิตหรือข้ามข
 - ไข่เข้าสู่ Inventory จริง
 
 **POC C – Pest Event**
+
 - ทำให้เกิด Pest Risk ผ่านเงื่อนไขทดสอบ
 - แสดงการแจ้งเตือนในเกม
 - พนักงานตรวจพบ/ผู้เล่นสั่งแก้ไขผ่านอุปกรณ์หรือระบบจัดการ
@@ -1331,3 +1344,1305 @@ UI **ห้าม** สร้างผลผลิตหรือข้ามข
 - [ ] ใช้สินค้าเดิมในเกมเป็นวัตถุดิบก่อนสร้าง Product ใหม่
 - [ ] หากไม่มีสินค้าเดิมที่เหมาะสม Agent บันทึกเหตุผลก่อนเพิ่ม Product ใหม่
 
+## 23. Dynamic AI Farming Competitors & Market Competition
+
+### 23.1 Objective
+
+Implement a dynamic AI competitor system where other companies can independently establish, operate, expand, and close farming businesses.
+
+Competitors must participate in the same economy and market as the player.
+
+The objective is to create a competitive farming industry where the player is not the only agricultural business owner.
+
+Competitors should behave like real businesses:
+
+- Analyze market demand and product profitability.
+- Select suitable farming or agricultural businesses.
+- Rent or acquire available premises.
+- Purchase equipment and production inputs.
+- Arrange equipment and production layouts.
+- Hire employees using the existing game or RLO employment system.
+- Produce goods using actual inputs, labor, and production time.
+- Sell products through available market channels.
+- Adjust prices and production capacity.
+- Compete with the player and other AI companies.
+- Expand, reduce operations, change products, or close unprofitable businesses.
+
+**Important:** Competitors must not receive free products, free production, or unlimited money. They must operate under the same economic rules as the player.
+
+### 23.2 Compatibility and Existing System Detection
+
+Before implementing this feature, inspect the Vanilla game and Real Life Overhaul (RLO) for existing systems related to:
+
+- AI-controlled businesses.
+- Competitor companies.
+- Market supply and demand.
+- Product pricing.
+- Business ownership.
+- Premises rental and purchasing.
+- Employee hiring and payroll.
+- Production and inventory.
+- Wholesale and distribution.
+
+Reuse existing systems whenever possible.
+
+Do not create duplicate systems if the game or RLO already provides equivalent functionality.
+
+RLO must remain optional. The competitor system must also work without RLO.
+
+### 23.3 Competitor AI Capabilities
+
+Each competitor should operate through an independent business AI.
+
+| Capability          | Expected Behavior                             |
+| ------------------- | --------------------------------------------- |
+| Business planning   | Analyze demand, costs, and profitability      |
+| Business selection  | Select a suitable farming business            |
+| Premises            | Rent or acquire suitable buildings            |
+| Facility setup      | Purchase and arrange equipment                |
+| Employee management | Hire and manage staff                         |
+| Procurement         | Purchase seeds, feed, water, and other inputs |
+| Production          | Produce goods using resources and time        |
+| Maintenance         | Maintain equipment and facilities             |
+| Farm management     | Manage crops, livestock, pests, and diseases  |
+| Processing          | Process raw materials into finished products  |
+| Inventory           | Store and manage stock                        |
+| Pricing             | Adjust selling prices                         |
+| Sales               | Sell products through supported channels      |
+| Expansion           | Increase capacity when profitable             |
+| Downsizing          | Reduce operations when demand declines        |
+| Business closure    | Close after sustained financial losses        |
+
+The AI must follow the same production rules as the player.
+
+If the mod cannot support a particular operation through the available game API, classify it as:
+
+- **Supported:** Fully implemented using actual game systems.
+- **Simulated:** Calculated in the background with transparent accounting.
+- **Not Supported:** Not implemented.
+
+Do not describe background simulation as visible physical gameplay.
+
+### 23.4 Competitor Business Profiles
+
+Create several competitor profiles with different strategies.
+
+#### A. Budget Producer
+
+- Focuses on low production costs.
+- Sells products at competitive prices.
+- Prioritizes production volume.
+- Uses cost-efficient equipment.
+- Accepts lower profit margins.
+
+#### B. Premium Grower
+
+- Focuses on product quality.
+- Sells premium vegetables, fruits, and processed goods.
+- Uses better equipment and production conditions.
+- Charges higher prices.
+- Prioritizes quality over production volume.
+
+#### C. Hydroponics Specialist
+
+- Specializes in indoor hydroponic farming.
+- Focuses on fast-growing and high-value crops.
+- Uses vertical farming and controlled environments.
+- Competes with the player in high-value vegetables.
+
+#### D. Livestock Specialist
+
+- Specializes in poultry, dairy, or livestock.
+- Manages animal feed and welfare.
+- Produces eggs, milk, meat, or wool.
+- Requires suitable premises and operational expenses.
+
+#### E. Integrated Agribusiness
+
+- Operates farms and processing facilities.
+- Produces raw agricultural products.
+- Processes raw materials into finished goods.
+- Uses warehouses and distribution.
+- Competes across multiple product categories.
+
+#### F. Local Family Farm
+
+- Starts with limited capital and production capacity.
+- Focuses on a small number of products.
+- Expands gradually.
+- Competes through local pricing and reliable supply.
+
+Each competitor must have its own:
+
+- Company ID.
+- Company name.
+- Business profile.
+- Starting capital.
+- Current balance.
+- Owned or rented premises.
+- Business specialization.
+- Equipment and production capacity.
+- Employee count.
+- Production costs.
+- Product quality.
+- Pricing strategy.
+- Inventory.
+- Sales history.
+- Market share.
+- Financial performance.
+
+### 23.5 AI Business Planning
+
+Before establishing a new farm, the AI should evaluate:
+
+1. Current market demand.
+2. Existing market supply.
+3. Average selling prices.
+4. Competitor selling prices.
+5. Seed, feed, fertilizer, and other input costs.
+6. Electricity and water costs.
+7. Rent or property costs.
+8. Employee wages.
+9. Available investment capital.
+10. Available premises and production space.
+11. Potential processing opportunities.
+12. Expected profitability and financial risk.
+
+The AI should select a business only when its financial model indicates a reasonable opportunity.
+
+Avoid creating competitors randomly without considering the market.
+
+### 23.6 Premises and Physical Facility Setup
+
+Competitors should use actual in-game premises wherever the game API supports it.
+
+Preferred behavior:
+
+- Rent or acquire a suitable factory or warehouse.
+- Purchase compatible farming equipment.
+- Place equipment inside the premises.
+- Arrange production areas.
+- Establish input and output locations.
+- Allocate storage areas.
+- Provide sufficient access space for employees.
+- Maintain safe walking paths.
+
+Reuse existing game assets before creating new models.
+
+If physical object placement is not supported for AI businesses, use a clearly identified background simulation rather than pretending the competitor has a visible factory.
+
+The player should be able to distinguish between:
+
+- Visible competitor facilities.
+- Background-simulated competitor businesses.
+
+### 23.7 Employee Management
+
+Competitors must use the existing employee and employment systems.
+
+If RLO is installed, follow RLO employment rules where supported.
+
+AI companies must account for:
+
+- Recruitment costs.
+- Employee wages.
+- Employee roles.
+- Working schedules.
+- Employee capacity.
+- Productivity.
+- Employee-related operating expenses.
+
+Do not create a separate employment system unless technically necessary.
+
+If employees are visibly supported, they should perform relevant tasks such as:
+
+- Planting and maintaining crops.
+- Refilling water and nutrients.
+- Harvesting.
+- Feeding livestock.
+- Cleaning animal areas.
+- Collecting eggs and milking animals.
+- Operating processing equipment.
+- Moving inventory.
+- Loading and unloading deliveries.
+
+### 23.8 Shared Market Competition
+
+All competitors must participate in the same market model as the player.
+
+The market should consider:
+
+- Total market demand.
+- Total available supply.
+- Actual sales.
+- Average selling prices.
+- Product quality.
+- Product availability.
+- Unsold inventory.
+
+Example:
+
+If the player produces 1,000 units of lettuce and competitors collectively produce another 4,000 units, the market must account for the additional supply.
+
+Possible consequences:
+
+- Excess supply may reduce selling prices.
+- Shortages may increase selling prices.
+- Premium products may maintain higher prices.
+- Low-quality products may require discounts.
+- Unsold inventory may create storage and spoilage costs if supported.
+
+Do not artificially target the player with negative economic effects.
+
+All market changes must result from actual or accounted business activity.
+
+### 23.9 Market Share Calculation
+
+Calculate market share using actual sales rather than production capacity.
+
+Formula:
+
+`Company Market Share (%) = Company Sales / Total Market Sales * 100`
+
+Example:
+
+| Company      | Sales | Market Share |
+| ------------ | ----: | -----------: |
+| Player       | 2,000 |          40% |
+| Competitor A | 1,500 |          30% |
+| Competitor B | 1,000 |          20% |
+| Competitor C |   500 |          10% |
+| Total        | 5,000 |         100% |
+
+If sales data is incomplete, display estimated market share and clearly label it as an estimate.
+
+Recommended market information:
+
+- Total Market Demand.
+- Total Market Supply.
+- Player Production.
+- Competitor Production.
+- Player Sales.
+- Competitor Sales.
+- Average Selling Price.
+- Product Quality Distribution.
+- Player Market Share.
+- Competitor Market Share.
+- Unsold Inventory.
+
+### 23.10 Supply Chain and Resource Accounting
+
+AI competitors must consume resources in the same way as the player.
+
+Examples:
+
+- Seeds and seedlings.
+- Water.
+- Nutrients.
+- Fertilizer.
+- Animal feed.
+- Electricity.
+- Packaging.
+- Bottles and containers.
+- Processing materials.
+
+Reuse existing Vanilla or RLO product IDs wherever possible.
+
+Do not create duplicate products unnecessarily.
+
+Every production operation must account for:
+
+- Input quantities.
+- Production time.
+- Labor costs.
+- Electricity and water costs.
+- Equipment operating costs.
+- Output quantities.
+- Inventory changes.
+
+Competitors must not create goods without accounting for their required resources.
+
+### 23.11 Competitor Business Lifecycle
+
+Competitor businesses should evolve over time.
+
+Suggested lifecycle:
+
+1. **Startup:** Evaluate the market and establish a business.
+2. **Initial Operations:** Purchase equipment, hire employees, and begin production.
+3. **Growth:** Increase production when demand and profitability justify expansion.
+4. **Expansion:** Rent additional premises or establish processing facilities.
+5. **Maturity:** Optimize production, costs, quality, and pricing.
+6. **Downsizing:** Reduce production when demand or profitability declines.
+7. **Business Transition:** Change products or business specialization when appropriate.
+8. **Closure:** Close the business after sustained financial difficulties.
+
+Do not bankrupt a competitor because of a single bad production cycle or temporary market event.
+
+Use configurable financial thresholds and a reasonable evaluation period.
+
+### 23.12 Competitor Intelligence UI
+
+Add a Competitor Intelligence section to the farming management interface.
+
+Suggested information:
+
+| Field               | Description                              |
+| ------------------- | ---------------------------------------- |
+| Company Name        | Competitor business name                 |
+| Business Type       | Hydroponics, livestock, greenhouse, etc. |
+| Specialization      | Main products                            |
+| Selling Price       | Current market selling price             |
+| Product Quality     | Product quality level                    |
+| Production Capacity | Estimated or actual capacity             |
+| Employees           | Number of employees                      |
+| Market Share        | Percentage of actual or estimated sales  |
+| Financial Status    | Healthy, stable, struggling              |
+| Business Status     | Operating, expanding, downsizing, closed |
+
+Add competitor events and market news:
+
+- New competitor established.
+- Competitor expanded production.
+- Competitor introduced a new product.
+- Competitor reduced selling prices.
+- Competitor increased product quality.
+- Competitor acquired a new facility.
+- Competitor experienced production problems.
+- Competitor closed its business.
+
+Do not reveal private competitor financial information unless the game provides a legitimate way to obtain it.
+
+Unknown financial information should be displayed as an estimate or hidden.
+
+### 23.13 Competitor AI Configuration
+
+Suggested configuration:
+
+```json
+{
+	"EnableCompetitors": true,
+	"MaxCompetitorCompanies": 8,
+	"CompetitorExpansionRate": 1.0,
+	"CompetitorAggressiveness": 0.5,
+	"MarketPriceSensitivity": 0.5,
+	"MarketDemandSensitivity": 0.5,
+	"CompetitorBankruptcyEnabled": true,
+	"CompetitorVisibleSimulation": true,
+	"BackgroundSimulationInterval": 60
+}
+```
+
+Configuration values are initial suggestions and must be validated against actual game performance.
+
+Requirements:
+
+- Allow players to disable competitors.
+- Allow players to limit the number of competitors.
+- Allow adjustment of competitor aggressiveness.
+- Allow adjustment of market sensitivity.
+- Allow background simulation to be configured.
+- Avoid excessive AI processing.
+
+### 23.14 Performance and Simulation
+
+Competitor simulation must not run expensive calculations every frame.
+
+Use scheduled simulation intervals.
+
+Recommended approach:
+
+- Run strategic decisions at longer intervals.
+- Run production calculations at appropriate business intervals.
+- Update market statistics only when necessary.
+- Cache market information.
+- Avoid unnecessary NPC and object updates.
+- Limit the total number of active competitors.
+
+Simulation must be deterministic where practical to reduce save/load inconsistencies.
+
+### 23.15 Save and Load
+
+All competitor information must persist across save and load.
+
+Save:
+
+- Company IDs and profiles.
+- Financial balances.
+- Premises ownership or rental information.
+- Equipment.
+- Employee information.
+- Production status.
+- Inventory.
+- Market sales.
+- Pricing strategies.
+- Market share history.
+- Business lifecycle status.
+
+Ensure that loading a saved game does not duplicate competitor companies, equipment, inventory, employees, or financial transactions.
+
+Include save migration and compatibility handling.
+
+### 23.16 Proof of Concept (POC)
+
+Build one functional AI competitor before implementing the full competitor ecosystem.
+
+POC requirements:
+
+1. Create one AI farming company.
+2. Assign a business profile.
+3. Give it a limited starting capital.
+4. Evaluate market demand.
+5. Select a farming product.
+6. Acquire or assign suitable premises where supported.
+7. Purchase or account for required equipment and resources.
+8. Hire employees or use an explicitly disclosed operational simulation.
+9. Produce goods using actual inputs and production time.
+10. Sell goods into the shared market.
+11. Affect market supply, selling prices, and market share.
+12. Save and reload without duplicating assets or transactions.
+
+Only proceed to multiple competitors after the POC works reliably.
+
+### 23.17 Acceptance Criteria
+
+The competitor system is considered complete when:
+
+- Players can enable or disable AI competitors.
+- AI competitors have independent company profiles and financial balances.
+- Competitors choose businesses based on market demand and profitability.
+- Competitors use the same resource and production rules as the player.
+- Competitors pay operational costs.
+- Competitors hire employees through supported game systems.
+- Competitors produce and sell products.
+- Competitors compete on price, quality, and supply.
+- Market prices respond to supply and demand.
+- Market share is calculated from sales.
+- Competitors can expand and reduce operations.
+- Competitors can change specialization.
+- Competitors can close after sustained losses.
+- Competitors do not generate free money or products.
+- Save and load preserve all competitor data.
+- Performance remains acceptable with the configured competitor limit.
+- The system works with Vanilla and remains compatible with RLO.
+
+### 23.18 Development Priority
+
+Implement in this order:
+
+1. Shared market model.
+2. Competitor company data model.
+3. Competitor financial accounting.
+4. AI business selection.
+5. Production and resource accounting.
+6. Competitor sales and pricing.
+7. Market share calculation.
+8. Business expansion and closure.
+9. Competitor Intelligence UI.
+10. Visible competitor facilities and employee activities, subject to game API support.
+
+**Final Design Principle:**
+
+AI competitors must be real economic participants, not decorative UI entries.
+
+They should create genuine competition through production, resource consumption, operating expenses, product quality, pricing, and sales.
+
+The player should be able to observe the agricultural market changing over time because of the decisions made by both the player and AI competitors.
+
+## 24. Agricultural University & Professional Education System
+
+### 24.1 Objective
+
+Implement a complete university education system specializing in agriculture, farming, livestock, food production, and agribusiness.
+
+The system must follow the same gameplay flow and level of interaction as Real Life Overhaul (RLO) Education.
+
+The player must be able to:
+
+- Browse available agricultural courses and university degrees.
+- Register for a course or degree.
+- Select available class schedules.
+- Pay tuition fees.
+- Attend scheduled classes at a university campus.
+- Choose online learning and study from a computer at home.
+- Complete homework and assignments.
+- Prepare for and take examinations.
+- Receive grades and academic results.
+- Pass or fail courses.
+- Retake failed courses when permitted.
+- Earn certificates, diplomas, and university degrees.
+- Use qualifications to unlock farming-related business opportunities.
+
+**Important:** This is a real gameplay system. Registration, attendance, studying, homework, examinations, grades, and graduation must be tracked and saved. The player must not receive qualifications instantly by clicking a button.
+
+### 24.2 RLO Education Integration — High Priority
+
+Before implementing the education system, inspect the actual RLO source code and identify its Education architecture.
+
+Reference:
+
+- RLO GitHub: https://github.com/AdultCudi/real-life-overhaul
+- RLO Nexus: https://www.nexusmods.com/bigambitions/mods/33
+
+Inspect the following functionality:
+
+- Course catalogue.
+- University and degree registration.
+- Course fees and payment.
+- Class scheduling.
+- Attendance tracking.
+- Homework generation and completion.
+- Examination scheduling.
+- Exam preparation and grading.
+- Course completion.
+- Retakes and academic records.
+- Campus and student-related UI.
+- Save and load behavior.
+
+The implementation should reproduce the same gameplay flow and interaction quality while using original code, original UI assets where required, and an independent agricultural curriculum.
+
+Do not copy RLO source code, UI assets, models, or other copyrighted content unless their applicable license explicitly permits the intended reuse.
+
+#### Integration Rules
+
+**When RLO is installed:**
+
+- Detect and integrate with its existing education system wherever technically supported.
+- Avoid creating duplicate university registration, class scheduling, homework, exam, or degree systems.
+- Add agricultural courses as new course content through supported integration points where possible.
+- Reuse existing education UI and player academic records where the API permits.
+- Preserve RLO behavior for its original courses.
+
+**When RLO is not installed:**
+
+- Provide a standalone Agricultural Education system.
+- Maintain equivalent registration, scheduling, attendance, homework, exams, grades, and graduation functionality.
+- Do not require RLO for the farming mod to work.
+
+Create an `EducationAdapter` that separates the farming mod's agricultural curriculum from the underlying education implementation.
+
+### 24.3 Agricultural University
+
+Create an Agricultural University with dedicated academic departments.
+
+Suggested departments:
+
+| Department                | Specialization                                 |
+| ------------------------- | ---------------------------------------------- |
+| Agricultural Science      | Crop science and farming fundamentals          |
+| Horticulture              | Vegetables, fruits, and greenhouse cultivation |
+| Hydroponics Technology    | NFT, DWC, drip, and vertical farming           |
+| Plant Protection          | Pests, diseases, and plant health              |
+| Soil & Fertilizer Science | Soil management and nutrients                  |
+| Animal Science            | Livestock and animal management                |
+| Dairy Science             | Milk production and dairy operations           |
+| Poultry Science           | Chicken farming and egg production             |
+| Agricultural Engineering  | Farm equipment and automation                  |
+| Food Processing           | Food preservation and processing               |
+| Agribusiness Management   | Farm finance and business management           |
+| Agricultural Supply Chain | Warehousing and distribution                   |
+
+The university should provide different academic levels:
+
+- Short Courses.
+- Professional Certificates.
+- Diploma Programs.
+- Bachelor's Degree.
+- Advanced Professional Specializations.
+
+### 24.4 Course Catalogue
+
+Create a course catalogue with individual course IDs, prerequisites, fees, durations, schedules, assignments, and examinations.
+
+Suggested courses:
+
+#### A. Agricultural Science
+
+| Course ID | Course Name                           |
+| --------- | ------------------------------------- |
+| AGR101    | Introduction to Agriculture           |
+| AGR102    | Principles of Crop Production         |
+| AGR103    | Agricultural Economics                |
+| AGR201    | Advanced Crop Management              |
+| AGR202    | Sustainable Agriculture               |
+| AGR301    | Agricultural Research and Development |
+
+#### B. Horticulture and Hydroponics
+
+| Course ID | Course Name                      |
+| --------- | -------------------------------- |
+| HRT101    | Introduction to Horticulture     |
+| HRT102    | Greenhouse Management            |
+| HRT201    | Hydroponic Farming Fundamentals  |
+| HRT202    | NFT and DWC Systems              |
+| HRT203    | Vertical Farming Technology      |
+| HRT301    | Advanced Hydroponic Production   |
+| HRT302    | Commercial Greenhouse Operations |
+| HRT401    | Precision Agriculture            |
+
+#### C. Plant Protection
+
+| Course ID | Course Name                |
+| --------- | -------------------------- |
+| PPT101    | Plant Health Fundamentals  |
+| PPT102    | Common Agricultural Pests  |
+| PPT201    | Plant Disease Management   |
+| PPT202    | Integrated Pest Management |
+| PPT301    | Advanced Crop Protection   |
+
+#### D. Livestock and Animal Science
+
+| Course ID | Course Name                     |
+| --------- | ------------------------------- |
+| LIV101    | Introduction to Livestock       |
+| LIV102    | Animal Nutrition                |
+| LIV201    | Poultry Farm Management         |
+| LIV202    | Dairy Farm Management           |
+| LIV203    | Cattle and Pig Production       |
+| LIV301    | Animal Health and Biosecurity   |
+| LIV302    | Commercial Livestock Operations |
+
+#### E. Food Processing
+
+| Course ID | Course Name                    |
+| --------- | ------------------------------ |
+| FPR101    | Food Processing Fundamentals   |
+| FPR102    | Food Safety and Hygiene        |
+| FPR201    | Food Preservation              |
+| FPR202    | Dairy Product Manufacturing    |
+| FPR203    | Fruit and Vegetable Processing |
+| FPR301    | Industrial Food Production     |
+| FPR302    | Quality Control and Packaging  |
+
+#### F. Agribusiness Management
+
+| Course ID | Course Name                        |
+| --------- | ---------------------------------- |
+| ABM101    | Agricultural Business Fundamentals |
+| ABM102    | Farm Accounting and Finance        |
+| ABM201    | Farm Business Management           |
+| ABM202    | Agricultural Marketing             |
+| ABM203    | Supply Chain Management            |
+| ABM301    | Commercial Farm Investment         |
+| ABM302    | Agricultural Enterprise Management |
+
+These are proposed original course contents. They must be implemented as actual courses, not just decorative catalogue entries.
+
+### 24.5 Registration System
+
+The player must register before attending a course.
+
+Registration flow:
+
+1. Open the University application or visit the university.
+2. Browse the course catalogue.
+3. Select a course or degree program.
+4. Review prerequisites.
+5. Review tuition fees.
+6. Select a class schedule.
+7. Select a learning method:
+   - On-campus.
+   - Online.
+8. Confirm registration.
+9. Pay tuition or use a supported education loan.
+10. Receive the class timetable.
+
+Registration requirements:
+
+- Check prerequisite courses.
+- Check available class capacity.
+- Check the player's current academic status.
+- Check schedule conflicts.
+- Check available funds or loan eligibility.
+- Prevent duplicate registration.
+- Prevent registration after the enrollment deadline.
+
+Course registration must create a persistent student enrollment record.
+
+### 24.6 Class Scheduling
+
+Classes must have fixed days and times.
+
+Example timetable:
+
+| Day       | Time        | Course | Learning Method |
+| --------- | ----------- | ------ | --------------- |
+| Monday    | 09:00–11:00 | AGR101 | On-campus       |
+| Tuesday   | 13:00–15:00 | HRT201 | Online          |
+| Wednesday | 09:00–11:00 | PPT101 | On-campus       |
+| Thursday  | 13:00–15:00 | LIV101 | Online          |
+| Friday    | 09:00–11:00 | ABM101 | On-campus       |
+
+The timetable must be generated from available course schedules.
+
+Requirements:
+
+- Prevent overlapping classes.
+- Allow the player to select available schedules.
+- Track upcoming classes.
+- Display class locations or online requirements.
+- Notify the player before classes begin.
+- Track attendance and lateness.
+- Support missed classes and permitted make-up sessions if configured.
+
+The schedule must use the game's actual time and day system.
+
+### 24.7 On-Campus Learning
+
+When the player chooses on-campus learning, they must attend the university physically.
+
+Expected gameplay:
+
+1. The university class appears on the player's timetable.
+2. A notification reminds the player before class.
+3. The player travels to the university.
+4. The player enters the designated classroom or attendance area.
+5. The player checks in for the class.
+6. The class session begins.
+7. The player spends the scheduled class time studying.
+8. The attendance record is updated.
+9. The class material and any released assignments become available.
+
+Attendance rules:
+
+- Arriving before class starts: On Time.
+- Arriving shortly after the start: Late.
+- Arriving after the permitted attendance window: Absent.
+- Leaving before the required duration: Partial Attendance or Absent, depending on configured rules.
+
+The exact attendance windows must be configurable.
+
+If the game API supports classroom interactions and NPC behavior, use visible university classrooms and student activities.
+
+If physical classroom simulation is not supported, clearly disclose the limitation and implement a reliable attendance interaction without falsely claiming a fully simulated lecture.
+
+### 24.8 Online Learning at Home
+
+The player must be able to select Online Learning during registration.
+
+Online classes must be attended through a computer at the player's home.
+
+Expected gameplay:
+
+1. The player registers for an online course.
+2. The online timetable is displayed.
+3. The player returns home before the scheduled class.
+4. The player interacts with a computer.
+5. An Online Classroom interface opens.
+6. The player joins the scheduled session.
+7. The class runs according to its scheduled duration.
+8. The attendance record is updated.
+
+Online learning must not simply mark attendance automatically.
+
+Requirements:
+
+- Player must be at home or another permitted online-study location.
+- Player must use an available computer.
+- The class must be within its scheduled time window.
+- The player must remain in the session for the required duration.
+- Disconnecting or leaving early must affect attendance.
+- Online attendance must be saved separately from physical attendance.
+
+Optional online learning features:
+
+- Lecture materials.
+- Recorded lessons.
+- Course announcements.
+- Study notes.
+- Online quizzes.
+- Assignment submission.
+- Exam preparation.
+
+Do not allow online attendance to bypass the actual schedule.
+
+### 24.9 Homework and Assignments
+
+Every course must support homework and assignments.
+
+Assignments should be released according to course progress, not all at once.
+
+Possible assignment types:
+
+- Reading assignments.
+- Written reports.
+- Multiple-choice quizzes.
+- Calculation exercises.
+- Farm planning exercises.
+- Crop production planning.
+- Pest identification.
+- Fertilizer and nutrient calculations.
+- Livestock feed planning.
+- Production cost analysis.
+- Business plan development.
+- Practical farming assignments.
+
+Example:
+
+**HRT201 — Hydroponic Farming Fundamentals**
+
+| Assignment   | Description                                    | Due    |
+| ------------ | ---------------------------------------------- | ------ |
+| Homework 1   | Explain NFT hydroponics                        | Week 1 |
+| Homework 2   | Calculate water and nutrient requirements      | Week 2 |
+| Assignment 1 | Design a small hydroponic farm                 | Week 3 |
+| Assignment 2 | Calculate production costs and expected profit | Week 4 |
+
+Assignment requirements:
+
+- Each assignment has an ID.
+- Each assignment belongs to a course.
+- Each assignment has a release date.
+- Each assignment has a deadline.
+- Each assignment has a maximum score.
+- Each assignment has completion status.
+- Late submissions follow configurable penalties.
+- Missing assignments receive the appropriate score.
+- Completed assignments remain in the academic record.
+
+The player must interact with the assignment interface to complete and submit work.
+
+Do not automatically complete homework when a class ends.
+
+### 24.10 Examinations
+
+Each course must include examinations.
+
+Suggested exam types:
+
+- Midterm Examination.
+- Final Examination.
+- Practical Examination.
+- Online Examination.
+- Certification Examination.
+
+Exam scheduling:
+
+- Exams must have a fixed date and time.
+- The player must receive advance notifications.
+- The exam must appear in the academic timetable.
+- The player must attend the exam through the supported campus or online system.
+- Missing an exam must have a defined academic consequence.
+
+Exam preparation:
+
+- Studying course materials can improve preparation.
+- Attending classes improves academic performance.
+- Completing homework improves academic performance.
+- Player energy and condition may affect exam performance if supported by the game systems.
+- Optional tutoring can improve preparation if implemented.
+
+Exam results must be based on academic performance and preparation.
+
+Do not generate completely random grades.
+
+Suggested exam grading components:
+
+- Knowledge and preparation.
+- Attendance record.
+- Homework performance.
+- Exam performance.
+- Practical performance.
+
+Each course must define its own grading weights.
+
+Example:
+
+| Component      | Weight |
+| -------------- | -----: |
+| Attendance     |    10% |
+| Homework       |    20% |
+| Quizzes        |    10% |
+| Midterm        |    20% |
+| Final Exam     |    30% |
+| Practical Work |    10% |
+| Total          |   100% |
+
+### 24.11 Grades and Academic Progress
+
+Every course must maintain an academic record.
+
+Suggested grading scale:
+
+| Score  | Grade | Result    |
+| ------ | ----- | --------- |
+| 90–100 | A     | Excellent |
+| 80–89  | B     | Very Good |
+| 70–79  | C     | Good      |
+| 60–69  | D     | Pass      |
+| 0–59   | F     | Fail      |
+
+The grading scale must be configurable.
+
+Track:
+
+- Course completion.
+- Attendance percentage.
+- Homework score.
+- Exam score.
+- Final grade.
+- Pass or fail status.
+- Retake eligibility.
+- Credits earned.
+- GPA.
+- Degree progress.
+
+A failed course must not grant academic credits.
+
+### 24.12 Retakes and Academic Rules
+
+Players who fail a course may be allowed to retake it.
+
+Rules:
+
+- Retakes must follow the course's enrollment rules.
+- Retakes may require additional tuition.
+- The player must attend required classes again if configured.
+- Failed assignments may require resubmission.
+- Retake examinations must be scheduled.
+- Previous grades must remain in the academic history.
+- The final GPA calculation must follow the selected academic policy.
+
+The system must prevent unlimited free retakes unless configured.
+
+### 24.13 Degrees and Graduation
+
+Create structured agricultural degree programs.
+
+Example:
+
+**Bachelor of Agricultural Science**
+
+Required courses:
+
+- AGR101 — Introduction to Agriculture.
+- AGR102 — Principles of Crop Production.
+- AGR103 — Agricultural Economics.
+- HRT101 — Introduction to Horticulture.
+- PPT101 — Plant Health Fundamentals.
+- AGR201 — Advanced Crop Management.
+- AGR202 — Sustainable Agriculture.
+- ABM201 — Farm Business Management.
+- AGR301 — Agricultural Research and Development.
+
+**Bachelor of Horticulture and Hydroponics**
+
+Required courses:
+
+- HRT101 — Introduction to Horticulture.
+- HRT102 — Greenhouse Management.
+- HRT201 — Hydroponic Farming Fundamentals.
+- HRT202 — NFT and DWC Systems.
+- HRT203 — Vertical Farming Technology.
+- HRT301 — Advanced Hydroponic Production.
+- HRT302 — Commercial Greenhouse Operations.
+- PPT201 — Plant Disease Management.
+- ABM201 — Farm Business Management.
+
+**Bachelor of Animal Science**
+
+Required courses:
+
+- LIV101 — Introduction to Livestock.
+- LIV102 — Animal Nutrition.
+- LIV201 — Poultry Farm Management.
+- LIV202 — Dairy Farm Management.
+- LIV203 — Cattle and Pig Production.
+- LIV301 — Animal Health and Biosecurity.
+- LIV302 — Commercial Livestock Operations.
+
+**Bachelor of Agribusiness Management**
+
+Required courses:
+
+- AGR103 — Agricultural Economics.
+- ABM101 — Agricultural Business Fundamentals.
+- ABM102 — Farm Accounting and Finance.
+- ABM201 — Farm Business Management.
+- ABM202 — Agricultural Marketing.
+- ABM203 — Supply Chain Management.
+- ABM301 — Commercial Farm Investment.
+- ABM302 — Agricultural Enterprise Management.
+
+Degree requirements:
+
+- Complete all mandatory courses.
+- Earn the required credits.
+- Meet the minimum GPA.
+- Complete required practical assignments.
+- Pass the final examination or research project where applicable.
+
+After graduation, the player receives a persistent degree record and qualification.
+
+### 24.14 Tuition, Scholarships, and Education Loans
+
+Education must have financial consequences.
+
+Support:
+
+- Course registration fees.
+- Semester tuition.
+- Examination fees where applicable.
+- Retake fees.
+- Graduation fees.
+- Education loans.
+- Scholarships.
+- Academic merit awards.
+
+Scholarships may be awarded based on:
+
+- High GPA.
+- Excellent attendance.
+- Strong academic performance.
+- Completion of selected courses.
+
+Education loans must integrate with RLO financial systems when supported.
+
+If RLO is not installed, use a standalone education payment implementation without duplicating the game's existing financial systems.
+
+### 24.15 Agricultural Practical Training
+
+Some advanced courses must require practical experience.
+
+Possible practical activities:
+
+- Operate hydroponic equipment.
+- Prepare nutrient solutions.
+- Identify plant diseases.
+- Manage greenhouse temperature.
+- Feed livestock.
+- Monitor animal health.
+- Operate processing equipment.
+- Calculate production costs.
+- Design farm layouts.
+
+Practical training should connect directly to the farming systems in this mod.
+
+If the player already owns a suitable farm, selected assignments may be completed there.
+
+The practical assignment must validate the required activity rather than simply granting completion after opening a menu.
+
+### 24.16 Education and Farming Business Integration
+
+Academic qualifications should provide meaningful benefits without making education mandatory for all businesses.
+
+Examples:
+
+| Qualification                   | Potential Benefit                                |
+| ------------------------------- | ------------------------------------------------ |
+| Certificate in Hydroponics      | Unlock advanced hydroponic equipment             |
+| Diploma in Horticulture         | Unlock advanced greenhouse options               |
+| Plant Protection Certificate    | Improve pest identification and treatment        |
+| Livestock Management Diploma    | Unlock advanced livestock management             |
+| Food Processing Certificate     | Unlock selected processing equipment             |
+| Agricultural Science Degree     | Unlock advanced crop research                    |
+| Agribusiness Degree             | Unlock advanced farm financial planning          |
+| Agricultural Engineering Degree | Unlock advanced automation and equipment options |
+
+Benefits must be balanced.
+
+Possible effects:
+
+- Unlock specialized equipment.
+- Unlock advanced production methods.
+- Improve research options.
+- Unlock premium products.
+- Unlock advanced farm management features.
+- Improve access to specialized business opportunities.
+
+Qualifications should not automatically generate profit or make production free.
+
+The player must still purchase equipment, resources, and hire employees.
+
+### 24.17 University and Student UI
+
+Provide a complete education interface.
+
+Suggested sections:
+
+1. University Home.
+2. Course Catalogue.
+3. Degree Programs.
+4. Registration.
+5. My Timetable.
+6. Campus Classes.
+7. Online Classroom.
+8. Homework and Assignments.
+9. Exams.
+10. Grades and Transcript.
+11. Study Progress.
+12. Tuition and Financial Aid.
+13. Graduation and Certificates.
+
+The phone should provide access to:
+
+- Upcoming classes.
+- Assignment deadlines.
+- Exam schedules.
+- Academic notifications.
+- Current grades.
+- Attendance records.
+
+The Online Classroom must also be accessible through the player's home computer.
+
+### 24.18 Notifications and Deadlines
+
+Provide reminders for:
+
+- Registration deadlines.
+- Upcoming classes.
+- Class starting time.
+- Missed classes.
+- Homework releases.
+- Assignment deadlines.
+- Upcoming examinations.
+- Exam results.
+- Tuition payment deadlines.
+- Graduation eligibility.
+
+Notifications must respect the game's time progression.
+
+Do not repeatedly show the same notification every second.
+
+### 24.19 Save and Load
+
+Persist all education data.
+
+Required saved data:
+
+- Student ID.
+- Registered courses.
+- Degree program.
+- Selected learning methods.
+- Class schedules.
+- Attendance history.
+- Homework and assignment progress.
+- Assignment submissions.
+- Exam schedules.
+- Exam results.
+- Course grades.
+- GPA.
+- Earned credits.
+- Certificates and degrees.
+- Tuition payments.
+- Outstanding education loans where applicable.
+
+Save/load must not duplicate courses, assignments, exams, payments, or qualifications.
+
+Include migration support for existing saves.
+
+### 24.20 Configuration
+
+Suggested configuration:
+
+```json
+{
+	"EnableAgriculturalEducation": true,
+	"UseRLOEducationIntegration": true,
+	"EnableOnCampusLearning": true,
+	"EnableOnlineLearning": true,
+	"EnableHomework": true,
+	"EnableExaminations": true,
+	"EnableRetakes": true,
+	"EnableEducationLoans": true,
+	"EnableScholarships": true,
+	"EnablePracticalTraining": true,
+	"RequireClassAttendance": true,
+	"RequireComputerForOnlineClasses": true,
+	"HomeworkLatePenalty": true,
+	"AcademicDifficulty": "Normal"
+}
+```
+
+All settings must be configurable and validated.
+
+### 24.21 Performance
+
+- Use scheduled updates instead of checking every frame.
+- Use the game's time system for class and exam scheduling.
+- Avoid unnecessary UI refreshes.
+- Cache course catalogue data.
+- Avoid excessive background simulation.
+- Use persistent IDs for all academic records.
+- Prevent duplicate event processing after save/load.
+
+### 24.22 Proof of Concept (POC)
+
+Implement one complete course before creating the entire university.
+
+Recommended POC:
+
+**HRT201 — Hydroponic Farming Fundamentals**
+
+Required flow:
+
+1. Player opens the university.
+2. Player views HRT201.
+3. Player checks prerequisites and tuition.
+4. Player registers for the course.
+5. Player chooses an available schedule.
+6. Player chooses on-campus or online learning.
+7. The timetable is generated.
+8. The player attends the first class at the scheduled time.
+9. The player receives Homework 1.
+10. The player completes and submits the homework.
+11. Additional classes release subsequent assignments.
+12. The player prepares for and takes the midterm.
+13. The player completes remaining assignments.
+14. The player attends the final examination.
+15. The system calculates the final grade.
+16. The course is marked Passed or Failed.
+17. The academic record is saved.
+18. Reloading the save preserves the complete progress.
+
+Test both learning methods independently.
+
+**POC Acceptance Criteria:**
+
+- Registration works.
+- Tuition is charged correctly.
+- Schedule conflicts are prevented.
+- On-campus attendance works.
+- Online attendance requires a computer and scheduled session.
+- Homework is released and submitted correctly.
+- Assignment deadlines are enforced.
+- Exams run at scheduled times.
+- Grades are calculated correctly.
+- Failed courses can be retaken according to the rules.
+- Academic progress persists after save/load.
+
+### 24.23 Development Priority
+
+Implement in this order:
+
+1. Inspect RLO Education source and integration points.
+2. Design EducationAdapter.
+3. Build agricultural course catalogue.
+4. Implement university registration.
+5. Implement timetable and class scheduling.
+6. Implement on-campus attendance.
+7. Implement online classroom through home computers.
+8. Implement homework and assignment management.
+9. Implement examinations and grading.
+10. Implement academic records and transcripts.
+11. Implement degrees and graduation.
+12. Implement tuition, loans, and scholarships.
+13. Integrate qualifications with farming equipment and business progression.
+14. Test Vanilla-only and RLO-enabled configurations.
+
+### 24.24 Final Design Principles
+
+- Education must be a real gameplay progression system.
+- The player must register before studying.
+- Classes must follow actual in-game days and times.
+- On-campus learning must require physical attendance.
+- Online learning must require a computer and a scheduled session.
+- Homework must have deadlines and require player interaction.
+- Examinations must affect final grades.
+- Failed courses must not award credits.
+- Degrees must require completion of their academic requirements.
+- Qualifications must provide meaningful farming-related progression.
+- RLO compatibility must be prioritized without creating duplicate education systems.
+- The farming mod must remain fully functional without RLO.
+
+**The target experience is a complete agricultural university simulation integrated into Big Ambitions, following the RLO Education gameplay flow while providing original agriculture-focused courses and progression.**
