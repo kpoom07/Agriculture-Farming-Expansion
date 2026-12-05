@@ -167,7 +167,7 @@ namespace AgricultureExpansion.UI
                     if (img.gameObject.name.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         img.sprite = farmSprite;
-                        img.color = FarmUiFactory.AccentGreen;
+                        img.color = Color.white;
                     }
                 }
 
@@ -294,7 +294,7 @@ namespace AgricultureExpansion.UI
             topHlg.childForceExpandHeight = false;
             topHlg.childAlignment = TextAnchor.MiddleLeft;
 
-            FarmUiFactory.CreateIcon(topBar.transform, FarmIconGenerator.GetOrCreateFarmSprite(), FarmUiFactory.AccentGreen, 26f);
+            FarmUiFactory.CreateIcon(topBar.transform, FarmIconGenerator.GetOrCreateFarmSprite(), Color.white, 28f);
             _titleText = FarmUiFactory.CreateText(topBar.transform, ModLoc.Get("agrifarm.ui.title"), 20, FontStyle.Bold, FarmUiFactory.TextPrimary, TextAnchor.MiddleLeft, flexibleWidth: 1f, preferredHeight: 34f);
 
             var pillsGo = FarmUiFactory.CreateHorizontalRow(topBar.transform, "TopPills", spacing: 8f, preferredHeight: 30f);
