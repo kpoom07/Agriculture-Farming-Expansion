@@ -118,6 +118,7 @@ namespace AgricultureExpansion.Plugin
         private FarmSaveManager? _saveManager;
         private FarmSimulationCoordinator? _coordinator;
         private FarmDashboardUI? _dashboardUi;
+        private AgriUniversityPhoneApp? _universityApp;
         private FarmWorldController? _worldController;
         private AgriUniversityCampusController? _campusController;
         private bool _eventsSubscribed;
@@ -150,6 +151,7 @@ namespace AgricultureExpansion.Plugin
 
             SubscribeEvents();
             _dashboardUi = FarmDashboardUI.Create(_coordinator, _saveManager);
+            _universityApp = AgriUniversityPhoneApp.Create(_coordinator, _saveManager);
             _worldController = FarmWorldController.Create(_coordinator, _saveManager);
             _campusController = AgriUniversityCampusController.Create(eduAdapter);
 
@@ -166,6 +168,12 @@ namespace AgricultureExpansion.Plugin
             {
                 UnityEngine.Object.Destroy(_dashboardUi.gameObject);
                 _dashboardUi = null;
+            }
+
+            if (_universityApp != null)
+            {
+                UnityEngine.Object.Destroy(_universityApp.gameObject);
+                _universityApp = null;
             }
 
             if (_worldController != null)
@@ -239,6 +247,7 @@ namespace AgricultureExpansion.Plugin
                 {
                     _saveManager.SaveToCurrentGame(markGameDirty: false);
                     _dashboardUi?.RefreshView();
+                    _universityApp?.RefreshView();
 
                     if (summary.AnyStorageFull)
                     {
@@ -266,7 +275,7 @@ namespace AgricultureExpansion.Plugin
                             {
                                 Notifications.Show(NotificationType.Info, "agrifarm.notif.class_starting", null, 6f,
                                     $"agrifarm_class_{startingClass.CourseId}_{TimeHelper.CurrentDay}_{hr}",
-                                    () => _dashboardUi?.OpenToTab(FarmDashboardTab.University), true, false);
+                                    () => _universityApp?.OpenToTab(AgriUniTab.Enrolled), true, false);
                             }
                             catch { }
                         }
@@ -298,6 +307,7 @@ namespace AgricultureExpansion.Plugin
                 {
                     _saveManager.SaveToCurrentGame(markGameDirty: false);
                     _dashboardUi?.RefreshView();
+                    _universityApp?.RefreshView();
 
                     if (summary.AnyPestOutbreak)
                     {

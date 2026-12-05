@@ -111,6 +111,8 @@
 
   "agrifarm.ui.title": "ระบบจัดการฟาร์ม",
   "agrifarm.ui.button": "จัดการฟาร์ม",
+  "agrifarm.uni.app_title": "มหาวิทยาลัยเกษตร",
+  "agrifarm.uni.app_button": "มหาวิทยาลัยเกษตร",
   "agrifarm.compat.vanilla": "ใช้กฎเกมหลัก (Vanilla)",
   "agrifarm.compat.rlo_detected": "ตรวจพบ RLO v{0} (ทำงานร่วมกับระบบเกมหลัก)"
 }

@@ -111,6 +111,8 @@
 
   "agrifarm.ui.title": "Farm Manager",
   "agrifarm.ui.button": "Farm Manager",
+  "agrifarm.uni.app_title": "Agricultural University",
+  "agrifarm.uni.app_button": "Agri University",
   "agrifarm.compat.vanilla": "Vanilla Rules Active",
   "agrifarm.compat.rlo_detected": "RLO v{0} Detected (Native Workflow Active)"
 }
