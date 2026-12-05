@@ -70,9 +70,12 @@ namespace AgricultureExpansion.UI
             Sprite? iconSprite,
             Action onClick,
             out GameObject? createdGo,
-            out TMP_Text? labelComp)
+            out FullMenuAppButton? menuAppButton,
+            out TMP_Text? labelComp,
+            bool closeFullMenuOnClick = true)
         {
             createdGo = null;
+            menuAppButton = null;
             labelComp = null;
 
             try
@@ -81,7 +84,6 @@ namespace AgricultureExpansion.UI
                 if (fullMenu == null)
                     return false;
 
-                // Find an active native FullMenuAppButton inside the top bar row
                 var buttons = fullMenu.GetComponentsInChildren<FullMenuAppButton>(true);
                 var templateBtn = buttons.FirstOrDefault(b =>
                     b != null &&
@@ -102,22 +104,20 @@ namespace AgricultureExpansion.UI
                 cloned.name = objectName;
                 cloned.SetActive(true);
 
-                // Ensure selected dot starts hidden on cloned top-bar icon
-                try
-                {
-                    var fmBtn = cloned.GetComponent<FullMenuAppButton>();
-                    fmBtn?.HideSelectedIcon();
-                }
-                catch { }
+                menuAppButton = cloned.GetComponent<FullMenuAppButton>();
+                try { menuAppButton?.HideSelectedIcon(); } catch { }
 
                 ConfigureClonedButton(cloned, labelText, iconSprite, () =>
                 {
-                    try
+                    if (closeFullMenuOnClick)
                     {
-                        if (FullMenu.IsOpen)
-                            fullMenu.Toggle(false);
+                        try
+                        {
+                            if (FullMenu.IsOpen)
+                                fullMenu.Toggle(false);
+                        }
+                        catch { }
                     }
-                    catch { }
                     onClick();
                 }, out labelComp);
 

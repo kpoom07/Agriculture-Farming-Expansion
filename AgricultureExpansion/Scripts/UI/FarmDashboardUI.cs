@@ -155,7 +155,7 @@ namespace AgricultureExpansion.UI
             if (_fullMenuButtonGo == null)
             {
                 BizPhoneButtonHelper.TryAttachFullMenuTopBarButton("AGRI_FullMenuAppButton", lbl, sprite,
-                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _fullMenuButtonLabel);
+                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _, out _fullMenuButtonLabel, closeFullMenuOnClick: true);
             }
         }
 

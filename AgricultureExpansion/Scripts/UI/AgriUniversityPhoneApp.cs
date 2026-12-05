@@ -9,6 +9,7 @@ using AgricultureExpansion.Utilities;
 using Localizor;
 using Localizor.LanguageChangeEvent;
 using TMPro;
+using UI.Smartphone;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -58,8 +59,11 @@ namespace AgricultureExpansion.UI
         private FarmSimulationCoordinator? _coordinator;
         private FarmSaveManager? _saveManager;
 
-        private Canvas? _appCanvas;
+        private Canvas? _fallbackCanvas;
+        private FullMenu? _hostFullMenu;
+        private bool _mountedInFullMenu;
         private GameObject? _rootPanel;
+        private GameObject? _fallbackTopBar;
         private TMP_Text? _topClockText;
         private TMP_Text? _subHeaderCountText;
         private RectTransform? _leftScrollContent;
@@ -75,6 +79,7 @@ namespace AgricultureExpansion.UI
         private SmartphoneAppButton? _phoneAppButton;
         private GameObject? _phoneAppButtonGo;
         private TMP_Text? _phoneAppButtonLabel;
+        private FullMenuAppButton? _fullMenuAppButton;
         private GameObject? _fullMenuButtonGo;
         private TMP_Text? _fullMenuButtonLabel;
         private float _nextPhoneAttachAttemptTime;
@@ -122,6 +127,12 @@ namespace AgricultureExpansion.UI
             {
                 Destroy(_fullMenuButtonGo);
                 _fullMenuButtonGo = null;
+                _fullMenuAppButton = null;
+            }
+            if (_mountedInFullMenu && _rootPanel != null)
+            {
+                Destroy(_rootPanel);
+                _rootPanel = null;
             }
         }
 
@@ -137,12 +148,37 @@ namespace AgricultureExpansion.UI
         {
             try
             {
-                if ((_phoneAppButtonGo == null || _fullMenuButtonGo == null) && _phoneAttachAttempts < 20 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
+                if ((_phoneAppButtonGo == null || _fullMenuButtonGo == null || !_mountedInFullMenu) && _phoneAttachAttempts < 20 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
                 {
                     _phoneAttachAttempts++;
                     float delay = Mathf.Min(8.0f, 1.0f * (1 << Math.Min(_phoneAttachAttempts - 1, 3)));
                     _nextPhoneAttachAttemptTime = Time.unscaledTime + delay;
                     TryAttachSmartphoneAppButton();
+                }
+
+                // If mounted inside native FullMenu, sync visibility if FullMenu closed or another native app became active
+                if (_mountedInFullMenu && _isOpen && _hostFullMenu != null && _hostFullMenu.appsContainer != null)
+                {
+                    if (!FullMenu.IsOpen || (_rootPanel != null && !_rootPanel.activeSelf))
+                    {
+                        _isOpen = false;
+                        try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
+                    }
+                    else
+                    {
+                        // If user clicked another native FullMenu app tab, hide our panel cleanly
+                        for (int i = 0; i < _hostFullMenu.appsContainer.childCount; i++)
+                        {
+                            var ch = _hostFullMenu.appsContainer.GetChild(i).gameObject;
+                            if (ch != _rootPanel && ch.activeSelf)
+                            {
+                                _rootPanel?.SetActive(false);
+                                _isOpen = false;
+                                try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
+                                break;
+                            }
+                        }
+                    }
                 }
 
                 var kb = Keyboard.current;
@@ -153,7 +189,7 @@ namespace AgricultureExpansion.UI
                     if (!GameManager.ShouldBlockKeyboardShortcuts() && !GameManager.HasInputSelected())
                         ToggleWindow();
                 }
-                else if (_isOpen && kb.escapeKey.wasPressedThisFrame && !GameManager.HasInputSelected())
+                else if (_isOpen && !_mountedInFullMenu && kb.escapeKey.wasPressedThisFrame && !GameManager.HasInputSelected())
                 {
                     SetWindowVisible(false);
                 }
@@ -176,7 +212,41 @@ namespace AgricultureExpansion.UI
             if (_fullMenuButtonGo == null)
             {
                 BizPhoneButtonHelper.TryAttachFullMenuTopBarButton("AGRI_UniFullMenuAppButton", lbl, sprite,
-                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _fullMenuButtonLabel);
+                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _fullMenuAppButton, out _fullMenuButtonLabel,
+                    closeFullMenuOnClick: false);
+            }
+
+            if (!_mountedInFullMenu && _rootPanel != null)
+            {
+                TryMountInsideNativeFullMenu();
+            }
+        }
+
+        private void TryMountInsideNativeFullMenu()
+        {
+            try
+            {
+                var fullMenu = UnityEngine.Object.FindObjectOfType<FullMenu>(true);
+                if (fullMenu == null || fullMenu.appsContainer == null || _rootPanel == null)
+                    return;
+
+                _hostFullMenu = fullMenu;
+                _rootPanel.transform.SetParent(fullMenu.appsContainer, false);
+                FarmUiFactory.StretchFull(_rootPanel.GetComponent<RectTransform>());
+
+                // Transparent background inside native FullMenu so Big Ambitions' real glass blur & top bar show through!
+                var bg = _rootPanel.GetComponent<Image>();
+                if (bg != null) bg.color = new Color(0f, 0f, 0f, 0f);
+                if (_fallbackTopBar != null) _fallbackTopBar.SetActive(false);
+                if (_fallbackCanvas != null) _fallbackCanvas.enabled = false;
+
+                _rootPanel.SetActive(false);
+                _mountedInFullMenu = true;
+                ModLogger.Info("Mounted AgriUniversityPhoneApp natively inside FullMenu.appsContainer!");
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Warn($"Could not mount AgriUniversityPhoneApp inside FullMenu: {ex.Message}");
             }
         }
 
@@ -207,10 +277,52 @@ namespace AgricultureExpansion.UI
         public void SetWindowVisible(bool visible)
         {
             _isOpen = visible;
-            if (_appCanvas != null && _appCanvas.enabled != visible)
-                _appCanvas.enabled = visible;
-            if (_rootPanel != null)
-                _rootPanel.SetActive(visible);
+
+            if (_mountedInFullMenu && _hostFullMenu != null && _hostFullMenu.appsContainer != null && _rootPanel != null)
+            {
+                if (visible)
+                {
+                    try
+                    {
+                        if (!FullMenu.IsOpen)
+                            _hostFullMenu.Toggle(true);
+
+                        for (int i = 0; i < _hostFullMenu.appsContainer.childCount; i++)
+                        {
+                            var ch = _hostFullMenu.appsContainer.GetChild(i).gameObject;
+                            if (ch != _rootPanel && ch.activeSelf)
+                                ch.SetActive(false);
+                        }
+
+                        _rootPanel.SetActive(true);
+
+                        // Update native FullMenu top-left app title & selected dot!
+                        if (_hostFullMenu.appNameLabel != null)
+                        {
+                            var tmp = _hostFullMenu.appNameLabel.GetComponent<TMP_Text>();
+                            if (tmp != null) tmp.text = ModLoc.Get("agrifarm.uni.app_title");
+                        }
+
+                        var allFmBtns = _hostFullMenu.GetComponentsInChildren<FullMenuAppButton>(false);
+                        for (int i = 0; i < allFmBtns.Length; i++)
+                            allFmBtns[i]?.HideSelectedIcon();
+                        _fullMenuAppButton?.ShowSelectedIcon();
+                    }
+                    catch { }
+                }
+                else
+                {
+                    _rootPanel.SetActive(false);
+                    try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
+                }
+            }
+            else
+            {
+                if (_fallbackCanvas != null && _fallbackCanvas.enabled != visible)
+                    _fallbackCanvas.enabled = visible;
+                if (_rootPanel != null)
+                    _rootPanel.SetActive(visible);
+            }
 
             if (visible)
                 RefreshView();
@@ -236,9 +348,9 @@ namespace AgricultureExpansion.UI
         // ---------------- BUILD RLO COLLEGE EXACT SHELL ----------------
         private void BuildRLOCollegeShell()
         {
-            _appCanvas = gameObject.AddComponent<Canvas>();
-            _appCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _appCanvas.sortingOrder = 508;
+            _fallbackCanvas = gameObject.AddComponent<Canvas>();
+            _fallbackCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _fallbackCanvas.sortingOrder = 508;
 
             var scaler = gameObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -258,8 +370,9 @@ namespace AgricultureExpansion.UI
             rootVlg.childForceExpandWidth = true;
             rootVlg.childForceExpandHeight = false;
 
-            // 1. Top Header Bar (72px, blue-slate)
+            // 1. Fallback Top Header Bar (hidden automatically once mounted inside native FullMenu!)
             var topBar = FarmUiFactory.CreatePanel("TopHeader", _rootPanel.transform, BgTopHeader);
+            _fallbackTopBar = topBar;
             var topLe = topBar.AddComponent<LayoutElement>();
             topLe.preferredHeight = 72f;
             topLe.minHeight = 72f;
