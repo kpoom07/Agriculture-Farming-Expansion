@@ -109,8 +109,8 @@
   "agrifarm.notif.storage_full": "ชั้นเก็บสินค้าในฟาร์มเต็ม! กรุณาวางชั้นเพิ่มหรือกระจายสินค้าออก",
   "agrifarm.notif.class_starting": "ถึงเวลาเข้าเรียนวิชามหาวิทยาลัยเกษตรศาสตร์แล้ว! ตรวจสอบตารางเรียนของคุณ",
 
-  "agrifarm.ui.title": "ระบบบริหารจัดการฟาร์มเกษตรกรรม",
-  "agrifarm.ui.button": "FARM",
+  "agrifarm.ui.title": "ระบบจัดการฟาร์ม",
+  "agrifarm.ui.button": "จัดการฟาร์ม",
   "agrifarm.compat.vanilla": "ใช้กฎเกมหลัก (Vanilla)",
   "agrifarm.compat.rlo_detected": "ตรวจพบ RLO v{0} (ทำงานร่วมกับระบบเกมหลัก)"
 }

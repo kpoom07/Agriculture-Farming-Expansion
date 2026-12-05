@@ -109,8 +109,8 @@
   "agrifarm.notif.storage_full": "Farm storage racks are full! Place more storage or ship produce out.",
   "agrifarm.notif.class_starting": "Your Agricultural University class is starting now! Check your timetable.",
 
-  "agrifarm.ui.title": "Agriculture & Farming Manager",
-  "agrifarm.ui.button": "FARM",
+  "agrifarm.ui.title": "Farm Manager",
+  "agrifarm.ui.button": "Farm Manager",
   "agrifarm.compat.vanilla": "Vanilla Rules Active",
   "agrifarm.compat.rlo_detected": "RLO v{0} Detected (Native Workflow Active)"
 }
