@@ -205,7 +205,7 @@ namespace AgricultureExpansion.UI
 
                     _hostFullMenu = fullMenu;
                     _rootPanel.transform.SetParent(fullMenu.appsContainer, false);
-                    FarmUiFactory.StretchFull(_rootPanel.GetComponent<RectTransform>());
+                    BizPhoneButtonHelper.FitPanelToFullMenuContainer(_rootPanel.GetComponent<RectTransform>(), fullMenu.appsContainer);
 
                     var bg = _rootPanel.GetComponent<Image>();
                     if (bg != null) bg.color = new Color(0f, 0f, 0f, 0f);
@@ -262,6 +262,7 @@ namespace AgricultureExpansion.UI
                             if (ch != _rootPanel && ch.activeSelf) ch.SetActive(false);
                         }
                         _rootPanel.SetActive(true);
+                        BizPhoneButtonHelper.FitPanelToFullMenuContainer(_rootPanel.GetComponent<RectTransform>(), _hostFullMenu.appsContainer);
                         if (_hostFullMenu.appNameLabel != null)
                         {
                             var tmp = _hostFullMenu.appNameLabel.GetComponent<TMP_Text>();

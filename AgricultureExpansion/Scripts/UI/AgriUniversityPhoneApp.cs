@@ -232,7 +232,7 @@ namespace AgricultureExpansion.UI
 
                 _hostFullMenu = fullMenu;
                 _rootPanel.transform.SetParent(fullMenu.appsContainer, false);
-                FarmUiFactory.StretchFull(_rootPanel.GetComponent<RectTransform>());
+                BizPhoneButtonHelper.FitPanelToFullMenuContainer(_rootPanel.GetComponent<RectTransform>(), fullMenu.appsContainer);
 
                 // Transparent background inside native FullMenu so Big Ambitions' real glass blur & top bar show through!
                 var bg = _rootPanel.GetComponent<Image>();
@@ -295,6 +295,7 @@ namespace AgricultureExpansion.UI
                         }
 
                         _rootPanel.SetActive(true);
+                        BizPhoneButtonHelper.FitPanelToFullMenuContainer(_rootPanel.GetComponent<RectTransform>(), _hostFullMenu.appsContainer);
 
                         // Update native FullMenu top-left app title & selected dot!
                         if (_hostFullMenu.appNameLabel != null)

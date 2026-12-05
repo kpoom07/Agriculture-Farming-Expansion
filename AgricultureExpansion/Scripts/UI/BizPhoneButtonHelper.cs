@@ -51,7 +51,7 @@ namespace AgricultureExpansion.UI
                 cloned.name = objectName;
                 cloned.SetActive(true);
 
-                ConfigureClonedButton(cloned, labelText, iconSprite, onClick, out labelComp);
+                ConfigureClonedButton(cloned, labelText, iconSprite, onClick, isHudPhone: true, out labelComp);
 
                 createdGo = cloned;
                 appButton = cloned.GetComponent<SmartphoneAppButton>();
@@ -119,7 +119,7 @@ namespace AgricultureExpansion.UI
                         catch { }
                     }
                     onClick();
-                }, out labelComp);
+                }, isHudPhone: false, out labelComp);
 
                 if (parentRow is RectTransform rt)
                     LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
@@ -140,6 +140,7 @@ namespace AgricultureExpansion.UI
             string labelText,
             Sprite? iconSprite,
             Action onClick,
+            bool isHudPhone,
             out TMP_Text? labelComp)
         {
             foreach (var loc in cloned.GetComponentsInChildren<TextLocalizationComponent>(true))
@@ -158,7 +159,6 @@ namespace AgricultureExpansion.UI
 
             if (iconSprite != null)
             {
-                // Avoid overwriting SelectedIcon (white active dot), Outline, or Badge images!
                 static bool IsAuxImage(Image img)
                 {
                     string n = img.gameObject.name;
@@ -168,13 +168,25 @@ namespace AgricultureExpansion.UI
                            n.IndexOf("dot", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
 
-                Image? targetImg = btn != null ? btn.targetGraphic as Image : null;
-                if (targetImg == null || IsAuxImage(targetImg))
+                Image? targetImg;
+                if (isHudPhone)
                 {
+                    // On HUD SmartphoneAppButton, the actual app icon is the child Image named "Icon"
                     targetImg = cloned.GetComponentsInChildren<Image>(true)
-                        .Where(img => img != null && !IsAuxImage(img))
-                        .OrderByDescending(img => img.rectTransform != null ? img.rectTransform.rect.width * img.rectTransform.rect.height : 0f)
-                        .FirstOrDefault();
+                        .FirstOrDefault(img => img != null && !IsAuxImage(img) &&
+                                               img.gameObject.name.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0);
+                }
+                else
+                {
+                    // On FullMenuAppButton (top bar), Button.targetGraphic IS the app icon image
+                    targetImg = btn != null ? btn.targetGraphic as Image : null;
+                    if (targetImg == null || IsAuxImage(targetImg))
+                    {
+                        targetImg = cloned.GetComponentsInChildren<Image>(true)
+                            .Where(img => img != null && !IsAuxImage(img))
+                            .OrderByDescending(img => img.rectTransform != null ? img.rectTransform.rect.width * img.rectTransform.rect.height : 0f)
+                            .FirstOrDefault();
+                    }
                 }
 
                 if (targetImg != null)
@@ -185,6 +197,35 @@ namespace AgricultureExpansion.UI
                     targetImg.color = Color.white;
                 }
             }
+        }
+
+        /// <summary>
+        /// Fits a 1920x1080-authored root panel cleanly inside FullMenu.appsContainer (which may use
+        /// a 3840x2160 or custom CanvasScaler reference resolution) so text, cards, and rows match
+        /// native Big Ambitions / RLO proportions exactly.
+        /// </summary>
+        public static void FitPanelToFullMenuContainer(RectTransform panelRect, Transform appsContainer)
+        {
+            if (panelRect == null || appsContainer is not RectTransform parentRect)
+                return;
+
+            float parentW = parentRect.rect.width;
+            float parentH = parentRect.rect.height;
+            if (parentW < 100f || parentH < 100f)
+            {
+                panelRect.localScale = Vector3.one;
+                FarmUiFactory.StretchFull(panelRect);
+                return;
+            }
+
+            // Compute scale relative to 1920 reference width (e.g. 2.0x on 3840-wide FullMenu!)
+            float scale = Mathf.Clamp(parentW / 1920f, 1.0f, 3.0f);
+            panelRect.anchorMin = new Vector2(0.5f, 0.5f);
+            panelRect.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRect.pivot = new Vector2(0.5f, 0.5f);
+            panelRect.anchoredPosition = Vector2.zero;
+            panelRect.localScale = new Vector3(scale, scale, 1f);
+            panelRect.sizeDelta = new Vector2(parentW / scale, parentH / scale);
         }
     }
 }
