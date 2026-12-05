@@ -490,6 +490,23 @@ namespace AgricultureExpansion.Education
             return true;
         }
 
+        public bool TryWithdrawCourse(StudentEducationRecord edu, string courseId, out string message)
+        {
+            var enrollment = edu.Enrollments.FirstOrDefault(e =>
+                string.Equals(e.CourseId, courseId, StringComparison.OrdinalIgnoreCase) &&
+                e.Status == CourseEnrollmentStatus.Enrolled);
+
+            if (enrollment == null)
+            {
+                message = "Active enrollment not found.";
+                return false;
+            }
+
+            edu.Enrollments.Remove(enrollment);
+            message = $"Withdrew from {courseId}. Tuition is non-refundable.";
+            return true;
+        }
+
         public bool TryGraduateDegree(StudentEducationRecord edu, string degreeId, int currentDay, out string message)
         {
             var deg = _config.GetDegree(degreeId);

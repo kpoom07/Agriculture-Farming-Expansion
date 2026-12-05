@@ -647,21 +647,22 @@ namespace AgricultureExpansion.UI
         {
             var edu = save.Education;
 
-            // Title + Peach pills (exact match to Image 3!)
+            // Title + Two Peach Pills ("กำลังศึกษา" + "X จาก Y คลาส") — exact RLO match!
             var titleRow = FarmUiFactory.CreateHorizontalRow(_leftScrollContent!, "EnrTitleRow", 6f, 34f);
-            FarmUiFactory.CreateText(titleRow.transform, $"{c.CourseId} {c.Name}", 17, FontStyle.Bold, TextDark, TextAnchor.MiddleLeft, flexibleWidth: 1f);
-            FarmUiFactory.CreatePill(titleRow.transform, $"{enr.AttendanceHistory.Count} จาก {c.RequiredClasses} คลาส", BgPeachBadge, BgPeachBadge, TextPeachBadge, fontSize: 11, height: 24f, paddingH: 8);
+            FarmUiFactory.CreateText(titleRow.transform, $"{c.CourseId} {c.Name}", 16, FontStyle.Bold, TextDark, TextAnchor.MiddleLeft, flexibleWidth: 1f);
+            FarmUiFactory.CreatePill(titleRow.transform, "กำลังศึกษา", BgPeachBadge, BgPeachBadge, TextPeachBadge, fontSize: 10, height: 22f, paddingH: 8);
+            FarmUiFactory.CreatePill(titleRow.transform, $"{enr.AttendanceHistory.Count} จาก {c.RequiredClasses} คลาส", BgPeachBadge, BgPeachBadge, TextPeachBadge, fontSize: 10, height: 22f, paddingH: 8);
 
             FarmUiFactory.CreateText(_leftScrollContent!,
-                $"{(enr.LearningMethod == LearningMethod.OnCampus ? "เรียนที่วิทยาเขต" : "เรียนออนไลน์ที่บ้าน")} • กำลังศึกษา",
+                $"{(enr.LearningMethod == LearningMethod.OnCampus ? "เต็มเวลา ที่ มหาวิทยาลัยเกษตร" : "เรียนออนไลน์ ที่ คอมพิวเตอร์ที่บ้าน")}",
                 12, FontStyle.Bold, TextDarkMuted);
 
-            // Section 1: ชั้นเรียน (exact match to Image 3!)
+            // Section 1: ชั้นเรียน
             var s1 = CreateWhiteSection(_leftScrollContent!, "ชั้นเรียน");
             AddLightKvRow(s1.transform, "ตั้งแต่", $"วันที่ {enr.EnrolledDay}", TextDark);
             float attRatio = c.RequiredClasses > 0 ? Math.Min(1f, (float)enr.AttendanceHistory.Count / c.RequiredClasses) : 1f;
             AddLightKvRow(s1.transform, "เข้าเรียนแล้ว", $"{enr.AttendanceHistory.Count} จาก {c.RequiredClasses} ({attRatio * 100f:F0}%)", attRatio >= 1f ? FarmUiFactory.AccentGreenDark : BtnRed);
-            FarmUiFactory.CreateProgressBar(s1.transform, Math.Max(0.04f, attRatio), attRatio >= 1f ? FarmUiFactory.AccentGreen : BtnRed, 6f);
+            FarmUiFactory.CreateProgressBar(s1.transform, Math.Max(0.03f, attRatio), attRatio >= 1f ? FarmUiFactory.AccentGreen : BtnRed, 6f);
             AddLightKvRow(s1.transform, "คลาสทั้งหมด", $"{c.RequiredClasses}", TextDark);
             AddLightKvRow(s1.transform, "ตารางเรียน", $"{GetThaiDayShort(c.ScheduleDay)} เวลา {c.StartHour:00}:00–{c.EndHour:00}:00", TextDark);
 
@@ -671,25 +672,67 @@ namespace AgricultureExpansion.UI
             int hwTotal = enr.Assignments.Count;
             float hwRatio = hwTotal > 0 ? (float)hwDone / hwTotal : 0f;
             AddLightKvRow(s2.transform, "เสร็จสิ้น", $"{hwDone} จาก {hwTotal}, มอบหมายแล้ว {hwTotal} รายการ", TextDark);
-            FarmUiFactory.CreateProgressBar(s2.transform, Math.Max(0.04f, hwRatio), FarmUiFactory.AccentGreen, 6f);
+            FarmUiFactory.CreateProgressBar(s2.transform, Math.Max(0.03f, hwRatio), FarmUiFactory.AccentGreen, 6f);
 
-            // Section 3: สิ่งที่คะแนนของคุณประกอบด้วย
+            // Section 3: สิ่งที่คะแนนของคุณประกอบด้วย (Full RLO breakdown with individual progress bars!)
             var s3 = CreateWhiteSection(_leftScrollContent!, "สิ่งที่คะแนนของคุณประกอบด้วย");
-            float estScore = (attRatio * 100f * 0.10f) + ((hwTotal > 0 ? hwRatio * 88f : 75f) * 0.20f) + (60f * 0.10f) + ((enr.MidtermTaken ? enr.MidtermScore : 60f) * 0.20f) + (75f * 0.30f) + ((!c.RequiresPractical || enr.PracticalCompleted) ? 10f : 0f);
-            AddLightKvRow(s3.transform, "คะแนนคาดการณ์", $"{estScore:F0} จาก 100 ({(estScore >= 60f ? "ผ่าน" : "ตก")})", estScore >= 60f ? FarmUiFactory.AccentGreenDark : BtnRed);
-            FarmUiFactory.CreateProgressBar(s3.transform, estScore / 100f, estScore >= 60f ? FarmUiFactory.AccentGreen : BtnRed, 6f);
-            AddLightKvRow(s3.transform, "ฝึกปฏิบัติจริง", !c.RequiresPractical ? "ไม่ต้องฝึก" : (enr.PracticalCompleted ? "ผ่านการตรวจแล้ว ✓" : $"ต้องมี {c.PracticalEquipmentId}"), enr.PracticalCompleted || !c.RequiresPractical ? FarmUiFactory.AccentGreenDark : AccentOrange);
-            AddLightKvRow(s3.transform, "สอบกลางภาค", enr.MidtermTaken ? $"{enr.MidtermScore:F0}/100" : "ยังไม่สอบ", TextDark);
+            FarmUiFactory.CreateText(s3.transform,
+                "การคาดการณ์ ไม่ใช่ผลลัพธ์ — คะแนนนี้จะเปลี่ยนไปเมื่อคุณเข้าชั้นเรียน ทำการบ้าน ฝึกปฏิบัติ หรือสอบกลางภาค",
+                11, FontStyle.Normal, TextDarkMuted);
+
+            float attPts = attRatio * 10f;
+            float hwPts = (hwTotal > 0 ? enr.Assignments.Average(a => a.IsSubmitted ? a.EarnedScore : 0f) : 75f) * 0.20f;
+            float prepPts = Math.Min(100f, 60f + enr.StudyPrepBonus) * 0.10f;
+            float midPts = (enr.MidtermTaken ? enr.MidtermScore : 0f) * 0.20f;
+            float finalEstPts = (enr.FinalExamTaken ? enr.FinalExamScore : 75f) * 0.30f;
+            float pracPts = (!c.RequiresPractical || enr.PracticalCompleted) ? 10f : 0f;
+            float estTotal = Math.Min(100f, attPts + hwPts + prepPts + midPts + finalEstPts + pracPts);
+
+            AddLightKvRow(s3.transform, "คะแนนคาดการณ์", $"{estTotal:F0} จาก 100 ({(estTotal >= 60f ? "ผ่าน" : "ตก")})", estTotal >= 60f ? FarmUiFactory.AccentGreenDark : BtnRed);
+            FarmUiFactory.CreateProgressBar(s3.transform, estTotal / 100f, estTotal >= 60f ? FarmUiFactory.AccentGreen : BtnRed, 6f);
+
+            AddLightKvRow(s3.transform, "ชั้นเรียนที่เข้าร่วม", $"{attPts:F0} จาก 10", attPts >= 10f ? FarmUiFactory.AccentGreenDark : BtnRed);
+            FarmUiFactory.CreateProgressBar(s3.transform, Math.Max(0.02f, attPts / 10f), attPts >= 10f ? FarmUiFactory.AccentGreen : DividerLight, 5f);
+
+            AddLightKvRow(s3.transform, "การบ้านที่ทำแล้ว", $"{hwPts:F0} จาก 20", TextDark);
+            FarmUiFactory.CreateProgressBar(s3.transform, Math.Max(0.02f, hwPts / 20f), hwPts >= 12f ? FarmUiFactory.AccentGreen : DividerLight, 5f);
+
+            AddLightKvRow(s3.transform, "การทบทวนและเตรียมตัว", $"{prepPts:F0} จาก 10", TextDark);
+            FarmUiFactory.CreateProgressBar(s3.transform, Math.Max(0.02f, prepPts / 10f), FarmUiFactory.AccentGreen, 5f);
+
+            AddLightKvRow(s3.transform, "สอบกลางภาค", $"{midPts:F0} จาก 20", enr.MidtermTaken ? FarmUiFactory.AccentGreenDark : TextDarkMuted);
+            FarmUiFactory.CreateProgressBar(s3.transform, Math.Max(0.02f, midPts / 20f), enr.MidtermTaken ? FarmUiFactory.AccentGreen : DividerLight, 5f);
+
+            AddLightKvRow(s3.transform, "ฝึกปฏิบัติในฟาร์มจริง", $"{pracPts:F0} จาก 10", pracPts >= 10f ? FarmUiFactory.AccentGreenDark : AccentOrange);
+            FarmUiFactory.CreateProgressBar(s3.transform, Math.Max(0.02f, pracPts / 10f), pracPts >= 10f ? FarmUiFactory.AccentGreen : DividerLight, 5f);
+
+            FarmUiFactory.CreateText(s3.transform,
+                "คอร์สเรียนนี้จะถูกประเมินเมื่อสอบปลายภาค ทำการบ้านทุกชิ้นที่เปิดอยู่ก่อนเวลานั้น มิฉะนั้นจะนับว่าไม่ได้ทำ",
+                11, FontStyle.Normal, TextDarkMuted);
+
+            // Section 4: การเงิน (exact match to RLO!)
+            var s4 = CreateWhiteSection(_leftScrollContent!, "การเงิน");
+            AddLightKvRow(s4.transform, "ชำระเงินแล้ว", $"${enr.TuitionPaid:N0}", TextDark);
+            AddLightKvRow(s4.transform, "เงินกู้เพื่อการศึกษาคงเหลือ", $"${edu.OutstandingLoanBalance:N0}", edu.OutstandingLoanBalance > 0f ? AccentOrange : TextDark);
+            AddLightKvRow(s4.transform, "งวดที่ชำระแล้ว", "1 จาก 1", TextDark);
+
+            // Section 5: การสอบ (exact match to RLO!)
+            var s5 = CreateWhiteSection(_leftScrollContent!, "การสอบ");
+            FarmUiFactory.CreateText(s5.transform,
+                $"ต้องเข้าเรียนครบ {c.RequiredClasses} คาบ" +
+                (c.RequiresPractical ? $" และตรวจฝึกปฏิบัติด้วย {c.PracticalEquipmentId} ในฟาร์มจริง" : "") +
+                $" จากนั้นสามารถเข้าสอบได้ที่ {(enr.LearningMethod == LearningMethod.OnCampus ? "มหาวิทยาลัยเกษตร (วิทยาเขต)" : "คอมพิวเตอร์ที่บ้าน (ออนไลน์)")} เกณฑ์ผ่าน 60 จาก 100 คะแนน",
+                11, FontStyle.Normal, TextDarkMuted);
 
             // Bottom Action Buttons inside Left Card
-            var r1 = FarmUiFactory.CreateHorizontalRow(_leftFooterButtons!, "StudyAct1", 8f, 36f);
+            var r1 = FarmUiFactory.CreateHorizontalRow(_leftFooterButtons!, "StudyAct1", 6f, 34f);
             FarmUiFactory.CreateButton(r1.transform, "เข้าเรียน", FarmUiFactory.AccentGreenDark, () =>
             {
                 bool ok = _coordinator!.University.TryAttendScheduledClass(edu, c.CourseId, TimeHelper.CurrentDay, TimeHelper.CurrentHour, (int)TimeHelper.CurrentMinute, true, out var msg);
                 ShowBanner(msg, !ok);
                 _saveManager!.SaveToCurrentGame();
                 RefreshView();
-            }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
+            }, preferredWidth: -1f, preferredHeight: 34f, fontSize: 12, radius: 7);
 
             var pendingHw = enr.Assignments.FirstOrDefault(a => !a.IsSubmitted);
             FarmUiFactory.CreateButton(r1.transform, "ส่งการบ้าน", BtnBlue, () =>
@@ -699,20 +742,20 @@ namespace AgricultureExpansion.UI
                 ShowBanner(msg, !ok);
                 _saveManager!.SaveToCurrentGame();
                 RefreshView();
-            }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, interactable: pendingHw != null, radius: 7);
+            }, preferredWidth: -1f, preferredHeight: 34f, fontSize: 12, interactable: pendingHw != null, radius: 7);
 
-            var r2 = FarmUiFactory.CreateHorizontalRow(_leftFooterButtons!, "StudyAct2", 8f, 36f);
             if (c.RequiresPractical && !enr.PracticalCompleted)
             {
-                FarmUiFactory.CreateButton(r2.transform, "ตรวจฝึกปฏิบัติ", BtnOrange, () =>
+                FarmUiFactory.CreateButton(r1.transform, "ฝึกปฏิบัติ", BtnOrange, () =>
                 {
                     bool ok = _coordinator!.University.TryCompletePracticalTraining(save, c.CourseId, out var msg);
                     ShowBanner(msg, !ok);
                     _saveManager!.SaveToCurrentGame();
                     RefreshView();
-                }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
+                }, preferredWidth: 96f, preferredHeight: 34f, fontSize: 12, radius: 7);
             }
 
+            var r2 = FarmUiFactory.CreateHorizontalRow(_leftFooterButtons!, "StudyAct2", 6f, 34f);
             if (!enr.MidtermTaken)
             {
                 FarmUiFactory.CreateButton(r2.transform, "สอบกลางภาค", FarmUiFactory.AccentPurple, () =>
@@ -721,25 +764,36 @@ namespace AgricultureExpansion.UI
                     ShowBanner(msg, !ok);
                     _saveManager!.SaveToCurrentGame();
                     RefreshView();
-                }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
+                }, preferredWidth: -1f, preferredHeight: 34f, fontSize: 12, radius: 7);
             }
             else
             {
-                FarmUiFactory.CreateButton(r2.transform, "สอบปลายภาค", BtnRed, () =>
+                FarmUiFactory.CreateButton(r2.transform, "สอบปลายภาค", FarmUiFactory.AccentPurple, () =>
                 {
                     bool ok = _coordinator!.University.TryTakeExam(edu, c.CourseId, true, 88f, true, out var msg);
                     ShowBanner(msg, !ok);
                     _saveManager!.SaveToCurrentGame();
                     if (ok) _activeTab = AgriUniTab.Grades;
                     RefreshView();
-                }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
+                }, preferredWidth: -1f, preferredHeight: 34f, fontSize: 12, radius: 7);
             }
+
+            FarmUiFactory.CreateButton(r2.transform, "ถอนตัว", BtnRed, () =>
+            {
+                bool ok = _coordinator!.University.TryWithdrawCourse(edu, c.CourseId, out var msg);
+                ShowBanner(msg, !ok);
+                _selectedCourseId = null;
+                _saveManager!.SaveToCurrentGame();
+                RefreshView();
+            }, preferredWidth: 88f, preferredHeight: 34f, fontSize: 12, radius: 7);
 
             FarmUiFactory.CreateButton(r2.transform, "ปิด", BtnOrange, () =>
             {
                 _selectedCourseId = null;
                 RefreshView();
-            }, preferredWidth: 74f, preferredHeight: 36f, fontSize: 12, radius: 7);
+            }, preferredWidth: 74f, preferredHeight: 34f, fontSize: 12, radius: 7);
+
+            FarmUiFactory.CreateText(_leftFooterButtons!, "คู่มือ: หลักสูตรเกษตรศาสตร์และทักษะฟาร์ม", 11, FontStyle.Normal, TextDarkMuted);
         }
 
         private static GameObject CreateWhiteSection(Transform parent, string sectionTitle)
