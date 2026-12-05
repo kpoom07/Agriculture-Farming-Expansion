@@ -54,6 +54,8 @@ namespace AgricultureExpansion.UI
         private SmartphoneAppButton? _phoneAppButton;
         private GameObject? _phoneAppButtonGo;
         private TMP_Text? _phoneAppButtonLabel;
+        private GameObject? _fullMenuButtonGo;
+        private TMP_Text? _fullMenuButtonLabel;
         private float _nextPhoneAttachAttemptTime;
         private int _phoneAttachAttempts;
 
@@ -95,12 +97,18 @@ namespace AgricultureExpansion.UI
                 _phoneAppButtonGo = null;
                 _phoneAppButton = null;
             }
+            if (_fullMenuButtonGo != null)
+            {
+                Destroy(_fullMenuButtonGo);
+                _fullMenuButtonGo = null;
+            }
         }
 
         private void HandleLanguageChanged()
         {
-            if (_phoneAppButtonLabel != null)
-                _phoneAppButtonLabel.text = ModLoc.Get("agrifarm.ui.button");
+            string lbl = ModLoc.Get("agrifarm.ui.button");
+            if (_phoneAppButtonLabel != null) _phoneAppButtonLabel.text = lbl;
+            if (_fullMenuButtonLabel != null) _fullMenuButtonLabel.text = lbl;
             RefreshView();
         }
 
@@ -108,10 +116,10 @@ namespace AgricultureExpansion.UI
         {
             try
             {
-                if (_phoneAppButtonGo == null && _phoneAttachAttempts < 15 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
+                if ((_phoneAppButtonGo == null || _fullMenuButtonGo == null) && _phoneAttachAttempts < 20 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
                 {
                     _phoneAttachAttempts++;
-                    float delay = Mathf.Min(10.0f, 1.0f * (1 << Math.Min(_phoneAttachAttempts - 1, 3)));
+                    float delay = Mathf.Min(8.0f, 1.0f * (1 << Math.Min(_phoneAttachAttempts - 1, 3)));
                     _nextPhoneAttachAttemptTime = Time.unscaledTime + delay;
                     TryAttachSmartphoneAppButton();
                 }
@@ -134,58 +142,20 @@ namespace AgricultureExpansion.UI
 
         private void TryAttachSmartphoneAppButton()
         {
-            try
+            string lbl = ModLoc.Get("agrifarm.ui.button");
+            var sprite = FarmIconGenerator.GetOrCreateFarmSprite();
+
+            if (_phoneAppButtonGo == null &&
+                BizPhoneButtonHelper.TryAttachHudPhoneButton("AGRI_SmartphoneAppButton", lbl, sprite, ToggleWindow,
+                    out _phoneAppButtonGo, out _phoneAppButton, out _phoneAppButtonLabel))
             {
-                var smartphone = UnityEngine.Object.FindObjectOfType<SmartphoneUI>(true);
-                if (smartphone == null || smartphone.appButtons == null || smartphone.appButtons.Count == 0)
-                    return;
-
-                if (!smartphone.appButtons.TryGetValue(AppName.BizMan, out var templateBtn) || templateBtn == null)
-                    templateBtn = smartphone.appButtons.Values.FirstOrDefault(b => b != null);
-
-                if (templateBtn == null || templateBtn.transform.parent == null)
-                    return;
-
-                var existing = templateBtn.transform.parent.Find("AGRI_SmartphoneAppButton");
-                if (existing != null)
-                    Destroy(existing.gameObject);
-
-                var clonedGo = UnityEngine.Object.Instantiate(templateBtn.gameObject, templateBtn.transform.parent, false);
-                clonedGo.name = "AGRI_SmartphoneAppButton";
-                clonedGo.SetActive(true);
-
-                foreach (var locComp in clonedGo.GetComponentsInChildren<TextLocalizationComponent>(true))
-                    locComp.enabled = false;
-
-                _phoneAppButtonLabel = clonedGo.GetComponentInChildren<TMP_Text>(true);
-                if (_phoneAppButtonLabel != null)
-                    _phoneAppButtonLabel.text = ModLoc.Get("agrifarm.ui.button");
-
-                var farmSprite = FarmIconGenerator.GetOrCreateFarmSprite();
-                foreach (var img in clonedGo.GetComponentsInChildren<Image>(true))
-                {
-                    if (img.gameObject.name.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        img.sprite = farmSprite;
-                        img.color = Color.white;
-                    }
-                }
-
-                var btn = clonedGo.GetComponent<Button>() ?? clonedGo.GetComponentInChildren<Button>(true);
-                if (btn != null)
-                {
-                    btn.onClick = new Button.ButtonClickedEvent();
-                    btn.onClick.AddListener(ToggleWindow);
-                }
-
-                _phoneAppButtonGo = clonedGo;
-                _phoneAppButton = clonedGo.GetComponent<SmartphoneAppButton>();
                 UpdatePhoneBadge();
-                ModLogger.Info("Attached 'Farm Manager' app icon into SmartphoneUI (BizPhone).");
             }
-            catch (Exception ex)
+
+            if (_fullMenuButtonGo == null)
             {
-                ModLogger.Warn($"Failed to attach SmartphoneUI app button: {ex.Message}");
+                BizPhoneButtonHelper.TryAttachFullMenuTopBarButton("AGRI_FullMenuAppButton", lbl, sprite,
+                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _fullMenuButtonLabel);
             }
         }
 

@@ -75,6 +75,8 @@ namespace AgricultureExpansion.UI
         private SmartphoneAppButton? _phoneAppButton;
         private GameObject? _phoneAppButtonGo;
         private TMP_Text? _phoneAppButtonLabel;
+        private GameObject? _fullMenuButtonGo;
+        private TMP_Text? _fullMenuButtonLabel;
         private float _nextPhoneAttachAttemptTime;
         private int _phoneAttachAttempts;
 
@@ -116,12 +118,18 @@ namespace AgricultureExpansion.UI
                 _phoneAppButtonGo = null;
                 _phoneAppButton = null;
             }
+            if (_fullMenuButtonGo != null)
+            {
+                Destroy(_fullMenuButtonGo);
+                _fullMenuButtonGo = null;
+            }
         }
 
         private void HandleLanguageChanged()
         {
-            if (_phoneAppButtonLabel != null)
-                _phoneAppButtonLabel.text = ModLoc.Get("agrifarm.uni.app_button");
+            string lbl = ModLoc.Get("agrifarm.uni.app_button");
+            if (_phoneAppButtonLabel != null) _phoneAppButtonLabel.text = lbl;
+            if (_fullMenuButtonLabel != null) _fullMenuButtonLabel.text = lbl;
             RefreshView();
         }
 
@@ -129,10 +137,10 @@ namespace AgricultureExpansion.UI
         {
             try
             {
-                if (_phoneAppButtonGo == null && _phoneAttachAttempts < 15 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
+                if ((_phoneAppButtonGo == null || _fullMenuButtonGo == null) && _phoneAttachAttempts < 20 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
                 {
                     _phoneAttachAttempts++;
-                    float delay = Mathf.Min(10.0f, 1.0f * (1 << Math.Min(_phoneAttachAttempts - 1, 3)));
+                    float delay = Mathf.Min(8.0f, 1.0f * (1 << Math.Min(_phoneAttachAttempts - 1, 3)));
                     _nextPhoneAttachAttemptTime = Time.unscaledTime + delay;
                     TryAttachSmartphoneAppButton();
                 }
@@ -155,58 +163,20 @@ namespace AgricultureExpansion.UI
 
         private void TryAttachSmartphoneAppButton()
         {
-            try
+            string lbl = ModLoc.Get("agrifarm.uni.app_button");
+            var sprite = FarmIconGenerator.GetOrCreateUniversitySprite();
+
+            if (_phoneAppButtonGo == null &&
+                BizPhoneButtonHelper.TryAttachHudPhoneButton("AGRI_UniSmartphoneAppButton", lbl, sprite, ToggleWindow,
+                    out _phoneAppButtonGo, out _phoneAppButton, out _phoneAppButtonLabel))
             {
-                var smartphone = UnityEngine.Object.FindObjectOfType<SmartphoneUI>(true);
-                if (smartphone == null || smartphone.appButtons == null || smartphone.appButtons.Count == 0)
-                    return;
-
-                if (!smartphone.appButtons.TryGetValue(AppName.BizMan, out var templateBtn) || templateBtn == null)
-                    templateBtn = smartphone.appButtons.Values.FirstOrDefault(b => b != null);
-
-                if (templateBtn == null || templateBtn.transform.parent == null)
-                    return;
-
-                var existing = templateBtn.transform.parent.Find("AGRI_UniSmartphoneAppButton");
-                if (existing != null)
-                    Destroy(existing.gameObject);
-
-                var clonedGo = UnityEngine.Object.Instantiate(templateBtn.gameObject, templateBtn.transform.parent, false);
-                clonedGo.name = "AGRI_UniSmartphoneAppButton";
-                clonedGo.SetActive(true);
-
-                foreach (var locComp in clonedGo.GetComponentsInChildren<TextLocalizationComponent>(true))
-                    locComp.enabled = false;
-
-                _phoneAppButtonLabel = clonedGo.GetComponentInChildren<TMP_Text>(true);
-                if (_phoneAppButtonLabel != null)
-                    _phoneAppButtonLabel.text = ModLoc.Get("agrifarm.uni.app_button");
-
-                var uniSprite = FarmIconGenerator.GetOrCreateUniversitySprite();
-                foreach (var img in clonedGo.GetComponentsInChildren<Image>(true))
-                {
-                    if (img.gameObject.name.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        img.sprite = uniSprite;
-                        img.color = Color.white;
-                    }
-                }
-
-                var btn = clonedGo.GetComponent<Button>() ?? clonedGo.GetComponentInChildren<Button>(true);
-                if (btn != null)
-                {
-                    btn.onClick = new Button.ButtonClickedEvent();
-                    btn.onClick.AddListener(ToggleWindow);
-                }
-
-                _phoneAppButtonGo = clonedGo;
-                _phoneAppButton = clonedGo.GetComponent<SmartphoneAppButton>();
                 UpdateBadge();
-                ModLogger.Info("Attached 'Agri University' app icon into SmartphoneUI (BizPhone).");
             }
-            catch (Exception ex)
+
+            if (_fullMenuButtonGo == null)
             {
-                ModLogger.Warn($"Failed to attach Agri University BizPhone button: {ex.Message}");
+                BizPhoneButtonHelper.TryAttachFullMenuTopBarButton("AGRI_UniFullMenuAppButton", lbl, sprite,
+                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _fullMenuButtonLabel);
             }
         }
 
@@ -427,10 +397,14 @@ namespace AgricultureExpansion.UI
             hbHlg.childAlignment = TextAnchor.MiddleLeft;
             _tableHeaderContainer = headerBar.GetComponent<RectTransform>();
 
-            // Scrollable Table Rows
+            // Scrollable Table Rows (RLO-style 7px spacing & top/bottom breathing room between rounded rows!)
             var (_, tableContent) = FarmUiFactory.CreateScrollView(rightCol.transform, padding: 0);
             var tvlg = tableContent.GetComponent<VerticalLayoutGroup>();
-            if (tvlg != null) tvlg.spacing = 2f;
+            if (tvlg != null)
+            {
+                tvlg.padding = new RectOffset(0, 0, 10, 10);
+                tvlg.spacing = 7f;
+            }
             _tableContentContainer = tableContent;
         }
 
@@ -937,7 +911,7 @@ namespace AgricultureExpansion.UI
                 Color subTextCol = isSelected ? TextDarkMuted : new Color(0.84f, 0.88f, 0.92f);
                 Color statusCol = isSelected ? TextDark : (passed ? FarmUiFactory.TextSuccess : (enrolled ? FarmUiFactory.AccentCyan : (prereqOk ? Color.white : FarmUiFactory.TextWarn)));
 
-                var rowBg = FarmUiFactory.CreatePanel("Row_" + c.CourseId, _tableContentContainer!, rowBgCol);
+                var rowBg = FarmUiFactory.CreateRoundedPanel("Row_" + c.CourseId, _tableContentContainer!, rowBgCol, null, radius: 6);
                 var rowLe = rowBg.AddComponent<LayoutElement>();
                 rowLe.preferredHeight = 46f;
                 rowLe.minHeight = 46f;
@@ -1009,7 +983,7 @@ namespace AgricultureExpansion.UI
                 Color rowBgCol = isSelected ? BgRowSelected : ((idx++ % 2 == 0) ? BgRowEven : BgRowOdd);
                 Color txtCol = isSelected ? TextDark : Color.white;
 
-                var row = FarmUiFactory.CreatePanel("Enr_" + c.CourseId, _tableContentContainer!, rowBgCol);
+                var row = FarmUiFactory.CreateRoundedPanel("Enr_" + c.CourseId, _tableContentContainer!, rowBgCol, null, radius: 6);
                 var le = row.AddComponent<LayoutElement>();
                 le.preferredHeight = 48f;
                 le.minHeight = 48f;
@@ -1062,7 +1036,7 @@ namespace AgricultureExpansion.UI
             {
                 var c = _coordinator!.Config.GetCourse(enr.CourseId);
                 bool passed = enr.Status == CourseEnrollmentStatus.Passed;
-                var row = FarmUiFactory.CreatePanel("Gr_" + enr.CourseId, _tableContentContainer!, (idx++ % 2 == 0) ? BgRowEven : BgRowOdd);
+                var row = FarmUiFactory.CreateRoundedPanel("Gr_" + enr.CourseId, _tableContentContainer!, (idx++ % 2 == 0) ? BgRowEven : BgRowOdd, null, radius: 6);
                 var le = row.AddComponent<LayoutElement>();
                 le.preferredHeight = 48f;
                 le.minHeight = 48f;
@@ -1113,7 +1087,7 @@ namespace AgricultureExpansion.UI
                 bool earned = edu.EarnedDegreeIds.Contains(deg.DegreeId);
                 int done = deg.RequiredCourseIds.Count(id => _coordinator.University.IsCoursePassed(edu, id));
 
-                var row = FarmUiFactory.CreatePanel("Deg_" + deg.DegreeId, _tableContentContainer!, (idx++ % 2 == 0) ? BgRowEven : BgRowOdd);
+                var row = FarmUiFactory.CreateRoundedPanel("Deg_" + deg.DegreeId, _tableContentContainer!, (idx++ % 2 == 0) ? BgRowEven : BgRowOdd, null, radius: 6);
                 var le = row.AddComponent<LayoutElement>();
                 le.preferredHeight = 56f;
                 le.minHeight = 56f;
@@ -1159,7 +1133,7 @@ namespace AgricultureExpansion.UI
             int idx = 0;
             foreach (var (k, v) in rows)
             {
-                var row = FarmUiFactory.CreatePanel("Fin_" + idx, _tableContentContainer!, (idx++ % 2 == 0) ? BgRowEven : BgRowOdd);
+                var row = FarmUiFactory.CreateRoundedPanel("Fin_" + idx, _tableContentContainer!, (idx++ % 2 == 0) ? BgRowEven : BgRowOdd, null, radius: 6);
                 var le = row.AddComponent<LayoutElement>();
                 le.preferredHeight = 48f;
                 le.minHeight = 48f;
