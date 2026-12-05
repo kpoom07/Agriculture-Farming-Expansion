@@ -149,23 +149,41 @@ namespace AgricultureExpansion.UI
             if (labelComp != null)
                 labelComp.text = labelText;
 
-            if (iconSprite != null)
-            {
-                foreach (var img in cloned.GetComponentsInChildren<Image>(true))
-                {
-                    if (img.gameObject.name.IndexOf("icon", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        img.sprite = iconSprite;
-                        img.color = Color.white;
-                    }
-                }
-            }
-
             var btn = cloned.GetComponent<Button>() ?? cloned.GetComponentInChildren<Button>(true);
             if (btn != null)
             {
                 btn.onClick = new Button.ButtonClickedEvent();
                 btn.onClick.AddListener(() => onClick());
+            }
+
+            if (iconSprite != null)
+            {
+                // Avoid overwriting SelectedIcon (white active dot), Outline, or Badge images!
+                static bool IsAuxImage(Image img)
+                {
+                    string n = img.gameObject.name;
+                    return n.IndexOf("selected", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           n.IndexOf("badge", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           n.IndexOf("outline", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           n.IndexOf("dot", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+
+                Image? targetImg = btn != null ? btn.targetGraphic as Image : null;
+                if (targetImg == null || IsAuxImage(targetImg))
+                {
+                    targetImg = cloned.GetComponentsInChildren<Image>(true)
+                        .Where(img => img != null && !IsAuxImage(img))
+                        .OrderByDescending(img => img.rectTransform != null ? img.rectTransform.rect.width * img.rectTransform.rect.height : 0f)
+                        .FirstOrDefault();
+                }
+
+                if (targetImg != null)
+                {
+                    targetImg.sprite = iconSprite;
+                    targetImg.type = Image.Type.Simple;
+                    targetImg.preserveAspect = true;
+                    targetImg.color = Color.white;
+                }
             }
         }
     }
