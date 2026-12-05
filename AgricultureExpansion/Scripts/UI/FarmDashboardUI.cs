@@ -9,6 +9,7 @@ using AgricultureExpansion.Utilities;
 using Localizor;
 using Localizor.LanguageChangeEvent;
 using TMPro;
+using UI.Smartphone;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -38,7 +39,10 @@ namespace AgricultureExpansion.UI
         private FarmSaveManager? _saveManager;
 
         private Canvas? _appCanvas;
+        private FullMenu? _hostFullMenu;
+        private bool _mountedInFullMenu;
         private GameObject? _backdropRoot;
+        private RectTransform? _windowRect;
         private RectTransform? _topPillsContainer;
         private RectTransform? _sidebarListContainer;
         private RectTransform? _sidebarFooterContainer;
@@ -54,6 +58,7 @@ namespace AgricultureExpansion.UI
         private SmartphoneAppButton? _phoneAppButton;
         private GameObject? _phoneAppButtonGo;
         private TMP_Text? _phoneAppButtonLabel;
+        private FullMenuAppButton? _fullMenuAppButton;
         private GameObject? _fullMenuButtonGo;
         private TMP_Text? _fullMenuButtonLabel;
         private float _nextPhoneAttachAttemptTime;
@@ -101,6 +106,12 @@ namespace AgricultureExpansion.UI
             {
                 Destroy(_fullMenuButtonGo);
                 _fullMenuButtonGo = null;
+                _fullMenuAppButton = null;
+            }
+            if (_mountedInFullMenu && _backdropRoot != null)
+            {
+                Destroy(_backdropRoot);
+                _backdropRoot = null;
             }
         }
 
@@ -116,12 +127,35 @@ namespace AgricultureExpansion.UI
         {
             try
             {
-                if ((_phoneAppButtonGo == null || _fullMenuButtonGo == null) && _phoneAttachAttempts < 20 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
+                if ((_phoneAppButtonGo == null || _fullMenuButtonGo == null || !_mountedInFullMenu) && _phoneAttachAttempts < 20 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
                 {
                     _phoneAttachAttempts++;
                     float delay = Mathf.Min(8.0f, 1.0f * (1 << Math.Min(_phoneAttachAttempts - 1, 3)));
                     _nextPhoneAttachAttemptTime = Time.unscaledTime + delay;
                     TryAttachSmartphoneAppButton();
+                }
+
+                if (_mountedInFullMenu && _isOpen && _hostFullMenu != null && _hostFullMenu.appsContainer != null)
+                {
+                    if (!FullMenu.IsOpen || (_backdropRoot != null && !_backdropRoot.activeSelf))
+                    {
+                        _isOpen = false;
+                        try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < _hostFullMenu.appsContainer.childCount; i++)
+                        {
+                            var ch = _hostFullMenu.appsContainer.GetChild(i).gameObject;
+                            if (ch != _backdropRoot && ch.activeSelf)
+                            {
+                                _backdropRoot?.SetActive(false);
+                                _isOpen = false;
+                                try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
+                                break;
+                            }
+                        }
+                    }
                 }
 
                 var kb = Keyboard.current;
@@ -132,7 +166,7 @@ namespace AgricultureExpansion.UI
                     if (!GameManager.ShouldBlockKeyboardShortcuts() && !GameManager.HasInputSelected())
                         ToggleWindow();
                 }
-                else if (_isOpen && kb.escapeKey.wasPressedThisFrame && !GameManager.HasInputSelected())
+                else if (_isOpen && !_mountedInFullMenu && kb.escapeKey.wasPressedThisFrame && !GameManager.HasInputSelected())
                 {
                     SetWindowVisible(false);
                 }
@@ -155,7 +189,48 @@ namespace AgricultureExpansion.UI
             if (_fullMenuButtonGo == null)
             {
                 BizPhoneButtonHelper.TryAttachFullMenuTopBarButton("AGRI_FullMenuAppButton", lbl, sprite,
-                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _, out _fullMenuButtonLabel, closeFullMenuOnClick: true);
+                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _fullMenuAppButton, out _fullMenuButtonLabel,
+                    closeFullMenuOnClick: false);
+            }
+
+            if (!_mountedInFullMenu && _backdropRoot != null)
+            {
+                TryMountInsideNativeFullMenu();
+            }
+        }
+
+        private void TryMountInsideNativeFullMenu()
+        {
+            try
+            {
+                var fullMenu = UnityEngine.Object.FindObjectOfType<FullMenu>(true);
+                if (fullMenu == null || fullMenu.appsContainer == null || _backdropRoot == null)
+                    return;
+
+                _hostFullMenu = fullMenu;
+                _backdropRoot.transform.SetParent(fullMenu.appsContainer, false);
+                FarmUiFactory.StretchFull(_backdropRoot.GetComponent<RectTransform>());
+
+                // Transparent backdrop so Big Ambitions' native glass blur & top bar show cleanly
+                var bg = _backdropRoot.GetComponent<Image>();
+                if (bg != null) bg.color = new Color(0f, 0f, 0f, 0f);
+
+                if (_windowRect != null)
+                {
+                    _windowRect.anchorMin = Vector2.zero;
+                    _windowRect.anchorMax = Vector2.one;
+                    _windowRect.offsetMin = new Vector2(28f, 16f);
+                    _windowRect.offsetMax = new Vector2(-28f, -12f);
+                }
+
+                if (_appCanvas != null) _appCanvas.enabled = false;
+                _backdropRoot.SetActive(false);
+                _mountedInFullMenu = true;
+                ModLogger.Info("Mounted FarmDashboardUI natively inside FullMenu.appsContainer!");
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Warn($"Could not mount FarmDashboardUI inside FullMenu: {ex.Message}");
             }
         }
 
@@ -177,10 +252,51 @@ namespace AgricultureExpansion.UI
         public void SetWindowVisible(bool visible)
         {
             _isOpen = visible;
-            if (_appCanvas != null && _appCanvas.enabled != visible)
-                _appCanvas.enabled = visible;
-            if (_backdropRoot != null)
-                _backdropRoot.SetActive(visible);
+
+            if (_mountedInFullMenu && _hostFullMenu != null && _hostFullMenu.appsContainer != null && _backdropRoot != null)
+            {
+                if (visible)
+                {
+                    try
+                    {
+                        if (!FullMenu.IsOpen)
+                            _hostFullMenu.Toggle(true);
+
+                        for (int i = 0; i < _hostFullMenu.appsContainer.childCount; i++)
+                        {
+                            var ch = _hostFullMenu.appsContainer.GetChild(i).gameObject;
+                            if (ch != _backdropRoot && ch.activeSelf)
+                                ch.SetActive(false);
+                        }
+
+                        _backdropRoot.SetActive(true);
+
+                        if (_hostFullMenu.appNameLabel != null)
+                        {
+                            var tmp = _hostFullMenu.appNameLabel.GetComponent<TMP_Text>();
+                            if (tmp != null) tmp.text = ModLoc.Get("agrifarm.ui.title");
+                        }
+
+                        var allFmBtns = _hostFullMenu.GetComponentsInChildren<FullMenuAppButton>(false);
+                        for (int i = 0; i < allFmBtns.Length; i++)
+                            allFmBtns[i]?.HideSelectedIcon();
+                        _fullMenuAppButton?.ShowSelectedIcon();
+                    }
+                    catch { }
+                }
+                else
+                {
+                    _backdropRoot.SetActive(false);
+                    try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
+                }
+            }
+            else
+            {
+                if (_appCanvas != null && _appCanvas.enabled != visible)
+                    _appCanvas.enabled = visible;
+                if (_backdropRoot != null)
+                    _backdropRoot.SetActive(visible);
+            }
 
             if (visible && _coordinator != null && _saveManager != null)
             {
@@ -240,6 +356,7 @@ namespace AgricultureExpansion.UI
             winRect.pivot = new Vector2(0.5f, 0.5f);
             winRect.anchoredPosition = Vector2.zero;
             winRect.sizeDelta = new Vector2(1240f, 770f);
+            _windowRect = winRect;
 
             var winVlg = winGo.AddComponent<VerticalLayoutGroup>();
             winVlg.padding = new RectOffset(0, 0, 0, 0);
