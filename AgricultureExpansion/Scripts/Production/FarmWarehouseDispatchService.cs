@@ -354,7 +354,7 @@ namespace AgricultureExpansion.Production
                     if (deposited <= 0)
                     {
                         result.DestinationWarehouseFull = true;
-                        break;
+                        continue;
                     }
 
                     int consumed = world.TryConsumePhysicalItemStock(farm.AddressKey, itemId, deposited);

@@ -744,18 +744,10 @@ namespace AgricultureExpansion.Integration
                             }
                             catch { }
 
-                            try
-                            {
-                                if (!drv.isAbsent)
-                                {
-                                    // Warehouse VehicleSlot drivers don't use normal building WorkShift schedules;
-                                    // they operate automatically with assignedWeeklyHours (e.g. 40h/wk) via VehicleSlot.
-                                    driverWorking = drv.IsAssignedToAnyWorkShift()
-                                        ? drv.IsWorking(false, default)
-                                        : true;
-                                }
-                            }
-                            catch { driverWorking = !drv.isAbsent; }
+                            // Warehouse VehicleSlot drivers (Settings -> Drivers -> Slot #1/#2) operate
+                            // automatically on their assigned truck without needing a painted building WorkShift.
+                            // Count any assigned slot driver as active whenever they are not absent.
+                            driverWorking = !drv.isAbsent;
                         }
                     }
 
