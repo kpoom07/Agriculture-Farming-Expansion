@@ -18,9 +18,10 @@ using UnityEngine;
 namespace AgricultureExpansion.Integration
 {
     /// <summary>
-    /// Registers all 23 physical agricultural equipment items (Hydroponics, Orchard, Livestock, Processing, Storage)
-    /// into Big Ambitions' ItemsGetter, PrefabHelper.PrefabCache, Furniture Stores, Importers,
-    /// and a dedicated Phone Contact ("AgriFarm Supply Co.").
+    /// Registers custom physical agricultural & food-processing equipment into ItemsGetter, PrefabCache,
+    /// Furniture Stores, and AgriFarm Supply Co.
+    /// Product & produce storage shelves use 100% Native Big Ambitions shelves/fridges directly
+    /// (ba:itemname_palletshelf, ba:itemname_storageshelf, ba:itemname_industrialfridge, etc.).
     /// </summary>
     public sealed class GameEquipmentRegistrar
     {
@@ -28,6 +29,26 @@ namespace AgricultureExpansion.Integration
         public const string SupplierContactId = "agrifarm_supplier_contact";
         public const string SupplierDescriptionKey = "agrifarm.supplier.description";
         public static readonly Address SupplierAddress = new("agrifarm:street_harvest_lane", 204);
+
+        /// <summary>
+        /// Native Big Ambitions storage shelves, cold storage, produce crates, pallets, conveyors, and carts
+        /// offered directly alongside farm machines so players use 100% native storage shelves for all produce.
+        /// </summary>
+        public static readonly string[] NativeWarehouseAndShelfItems =
+        {
+            "ba:itemname_palletshelf",
+            "ba:itemname_storageshelf",
+            "ba:itemname_industrialfridge",
+            "ba:itemname_industrialfreezer",
+            "ba:itemname_smallindustrialfreezer",
+            "ba:itemname_woodenproductcrate",
+            "ba:itemname_fruitpallet",
+            "ba:itemname_pallet",
+            "ba:itemname_conveyorbelt",
+            "ba:itemname_handtruckspawner",
+            "ba:itemname_flatbedspawnerstacked",
+            "ba:itemname_recyclebin"
+        };
 
         private static readonly FieldInfo? DefaultMarketPriceField =
             typeof(Item).GetField("defaultMarketPrice", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -42,12 +63,29 @@ namespace AgricultureExpansion.Integration
         private readonly List<(string ItemName, string TemplateItemName, string? CustomVisualId)> _prefabMappings = new();
         private readonly Dictionary<Address, List<string>> _originalAddressCatalog = new();
         private readonly Dictionary<string, List<string>> _originalContactCatalog = new();
-        private readonly List<(ImportExportSettings Settings, string ItemName)> _addedImporterEntries = new();
         private bool _itemsRegistered;
         private bool _cityHooked;
 
         public static string NormalizeSuffix(string id) => (id ?? string.Empty).Replace("_", string.Empty).ToLowerInvariant();
         public static string GetEquipmentItemName(string equipmentId) => EquipmentItemPrefix + NormalizeSuffix(equipmentId);
+
+        /// <summary>
+        /// Resolves the actual Big Ambitions itemName to place in buildings:
+        /// returns native game shelf/fridge IDs for storage units, and mod item IDs for custom machines.
+        /// </summary>
+        public static string ResolvePlacementItemName(string equipmentId, FarmConfigDatabase? config = null)
+        {
+            var eq = config?.GetEquipment(equipmentId);
+            if (eq != null && !string.IsNullOrWhiteSpace(eq.NativeItemName))
+                return eq.NativeItemName;
+
+            if (string.Equals(equipmentId, "farm_storage_rack", StringComparison.OrdinalIgnoreCase))
+                return "ba:itemname_palletshelf";
+            if (string.Equals(equipmentId, "farm_cold_storage", StringComparison.OrdinalIgnoreCase))
+                return "ba:itemname_industrialfridge";
+
+            return GetEquipmentItemName(equipmentId);
+        }
 
         public static string ExtractPrefabKey(string itemName)
         {
@@ -76,25 +114,38 @@ namespace AgricultureExpansion.Integration
             {
                 "hydroponicrack" => "hydroponic_rack",
                 "verticalrack" => "vertical_rack",
+                "dwctable" => "dwc_table",
+                "seedlingtable" => "seedling_table",
                 "watertank" => "water_tank",
                 "nutrienttank" => "nutrient_tank",
                 "ledgrowlight" => "led_grow_light",
                 "climatecontrol" => "climate_control",
                 "orchardplanter" => "orchard_planter",
                 "irrigationsystem" => "irrigation_system",
+                "fertilizermixer" => "fertilizer_mixer",
+                "washingsortingstation" => "washing_sorting_station",
+                "baggingmachine" => "bagging_machine",
                 "chickenpen" => "chicken_pen",
+                "eggcollectiontable" => "egg_collection_table",
                 "dairycowpen" => "dairy_cow_pen",
                 "livestockpen" => "livestock_pen",
+                "pigpen" => "pig_pen",
                 "feedtrough" => "feed_trough",
                 "watertrough" => "water_trough",
                 "milkingmachine" => "milking_machine",
+                "milktank" => "milk_tank",
                 "ventilationunit" => "ventilation_unit",
-                "washingsortingstation" => "washing_sorting_station",
+                "conveyorbelt" => "conveyor_belt",
+                "vegetablewasher" => "vegetable_washer",
                 "juicermachine" => "juicer_machine",
                 "pasteurizermachine" => "pasteurizer_machine",
+                "cheesevat" => "cheese_vat",
+                "yogurttank" => "yogurt_tank",
+                "bottlefiller" => "bottle_filler",
                 "packagingmachine" => "packaging_machine",
                 "butcherystation" => "butchery_station",
                 "compostbin" => "compost_bin",
+                "loadingstation" => "loading_station",
                 "farmstoragerack" => "farm_storage_rack",
                 "farmcoldstorage" => "farm_cold_storage",
                 _ => suffix
@@ -116,19 +167,40 @@ namespace AgricultureExpansion.Integration
                 }
 
                 GameObject? prefab = controller != null ? controller.gameObject : null;
+                if (prefab == null && !string.IsNullOrEmpty(templateKey))
+                {
+                    try { prefab = PrefabHelper.LoadPrefabAssetByName(templateKey); } catch { }
+                    if (prefab != null && controller == null)
+                        controller = prefab.GetComponent<ItemController>();
+                }
+                if (prefab == null)
+                {
+                    try { prefab = PrefabHelper.LoadPrefabAssetByName("smallbox"); } catch { }
+                    if (prefab != null && controller == null)
+                        controller = prefab.GetComponent<ItemController>();
+                }
                 if (!string.IsNullOrEmpty(customEquipmentId) && prefab != null)
                 {
                     var customGo = FarmCustomModelBuilder.CreateCustomEquipmentPrefab(customEquipmentId!, prefab);
                     prefab = customGo;
                     var customCtrl = customGo.GetComponent<ItemController>();
                     if (customCtrl != null)
+                    {
+                        customCtrl.itemName = newItemName;
                         controller = customCtrl;
+                    }
                 }
 
                 if (PrefabCacheField?.GetValue(null) is Dictionary<string, UnityEngine.Object> prefabCache)
                 {
                     var matchingEntries = prefabCache
-                        .Where(kv => !string.IsNullOrEmpty(templateKey) && kv.Key.IndexOf(templateKey, StringComparison.OrdinalIgnoreCase) >= 0)
+                        .Where(kv =>
+                            !string.IsNullOrEmpty(templateKey) &&
+                            kv.Key.IndexOf(templateKey, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                            kv.Key.IndexOf("agrifarm:", StringComparison.OrdinalIgnoreCase) < 0 &&
+                            kv.Key.IndexOf("ardl:", StringComparison.OrdinalIgnoreCase) < 0 &&
+                            !kv.Key.Contains("/eq") &&
+                            !kv.Key.Contains("/furn"))
                         .ToList();
 
                     foreach (var kv in matchingEntries)
@@ -148,10 +220,11 @@ namespace AgricultureExpansion.Integration
                     UnityEngine.Object? fallbackVal = (UnityEngine.Object?)prefab ?? controller;
                     if (fallbackVal != null)
                     {
-                        if (!prefabCache.ContainsKey(newKey)) prefabCache[newKey] = fallbackVal;
-                        if (!prefabCache.ContainsKey(newItemName)) prefabCache[newItemName] = fallbackVal;
-                        if (!prefabCache.ContainsKey("Prefabs/Items/" + newKey)) prefabCache["Prefabs/Items/" + newKey] = fallbackVal;
-                        if (!prefabCache.ContainsKey("Items/" + newKey)) prefabCache["Items/" + newKey] = fallbackVal;
+                        prefabCache["Prefabs/" + newKey + ".prefab"] = fallbackVal;
+                        prefabCache[newKey] = fallbackVal;
+                        prefabCache[newItemName] = fallbackVal;
+                        prefabCache["Prefabs/Items/" + newKey] = fallbackVal;
+                        prefabCache["Items/" + newKey] = fallbackVal;
                     }
                 }
 
@@ -190,44 +263,73 @@ namespace AgricultureExpansion.Integration
             var tableTemplate = allItems.FirstOrDefault(i => i.itemName == "ba:itemname_table1")
                                 ?? allItems.FirstOrDefault(i => (i.type & ItemType.Table) != 0 && i.isFurniture)
                                 ?? allItems.FirstOrDefault(i => i.isFurniture);
-            var storageTemplate = allItems.FirstOrDefault(i =>
-                                      i.isFurniture &&
-                                      (i.type & ItemType.StorageShelf) != 0 &&
-                                      i.cargoCapacity > 0 &&
-                                      i.itemName.IndexOf("pallet", StringComparison.OrdinalIgnoreCase) < 0)
-                                  ?? tableTemplate;
 
             if (tableTemplate == null)
                 return;
 
-            int count = 0;
+            // Collect all connectable modular item names so Big Ambitions allows flush 0.00m edge-to-edge placement!
+            var connectableItemNames = new List<string>(NativeWarehouseAndShelfItems);
             foreach (var eq in config.Equipment)
             {
+                if (!eq.IsStorageShelf && string.IsNullOrWhiteSpace(eq.NativeItemName))
+                    connectableItemNames.Add(GetEquipmentItemName(eq.EquipmentId));
+            }
+            string[] overlapNeighbors = connectableItemNames.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+            int count = 0;
+            var registeredItems = new List<Item>();
+
+            foreach (var eq in config.Equipment)
+            {
+                // Storage shelves & cold storage use 100% Native Big Ambitions items directly (no duplicate mod shelf items!)
+                if (eq.IsStorageShelf || !string.IsNullOrWhiteSpace(eq.NativeItemName))
+                    continue;
+
                 string itemName = GetEquipmentItemName(eq.EquipmentId);
                 if (ItemsGetter.GetByName(itemName, suppressError: true) != null)
                     continue;
 
-                var template = eq.IsStorageShelf ? (storageTemplate ?? tableTemplate) : tableTemplate;
-                string? customVisual = eq.IsStorageShelf ? null : eq.EquipmentId;
-
                 try
                 {
-                    var item = UnityEngine.Object.Instantiate(template);
+                    var item = UnityEngine.Object.Instantiate(tableTemplate);
                     item.name = itemName;
                     item.itemName = itemName;
                     item.isFurniture = true;
+                    item.gridSize = 0.25f;
+                    item.degreesPerRotation = 90f;
+                    item.wallOverlapMargin = 0.05f;
+                    item.itemsThatCanOverlapWith = overlapNeighbors;
                     item.wholesalePrice = Math.Max(50f, eq.PurchasePrice);
                     DefaultMarketPriceField?.SetValue(item, Math.Max(50f, eq.PurchasePrice));
                     item.isADemandedProduct = false;
                     item.isSpecialRivalOnly = false;
                     item.isSeasonalForSale = false;
                     item.buildingHeightRequirement = 0f;
-                    item.furnitureRequirements = new List<FurnitureRequirement>();
+                    item.furnitureRequirements = AgriProductionLineRequirement.BuildRequirementsForEquipment(eq.EquipmentId);
                     item.type &= ~ItemType.FactoryMachine;
 
+                    // Register active farm stations & processing machines as native EmployeeWorkstations
+                    // so BizMan Schedule & BuildingRegistration.GetAssignableItems can assign farm/factory workers directly.
+                    bool isWorkableStation =
+                        string.Equals(eq.StationKind, "CropStation", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(eq.StationKind, "OrchardStation", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(eq.StationKind, "LivestockPen", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(eq.StationKind, "ProcessingMachine", StringComparison.OrdinalIgnoreCase);
+
+                    if (isWorkableStation)
+                    {
+                        item.assignable = true;
+                        item.type |= ItemType.EmployeeWorkstation;
+                        item.suitableSkills = GameSkillRegistrar.AllFarmSkillIds
+                            .Concat(new[] { "ba:skill_factoryworker" })
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToArray();
+                    }
+
                     ItemsGetter.RegisterModItem(item);
+                    registeredItems.Add(item);
                     _registeredItemNames.Add(itemName);
-                    _prefabMappings.Add((itemName, template.itemName, customVisual));
+                    _prefabMappings.Add((itemName, tableTemplate.itemName, eq.EquipmentId));
                     count++;
                 }
                 catch (Exception ex)
@@ -243,11 +345,11 @@ namespace AgricultureExpansion.Integration
             }
             catch { }
 
-            ModLogger.Info($"Early-registered {count} physical farm equipment item(s) into ItemsGetter.");
+            ModLogger.Info($"Early-registered {count} modular agricultural & processing machine(s) (using Native Big Ambitions shelves for produce storage).");
             _itemsRegistered = true;
         }
 
-        public void RegisterCitySupplyAndPrefabs(FarmConfigDatabase config)
+        public void EnsurePrefabsMapped(FarmConfigDatabase config)
         {
             if (!_itemsRegistered)
                 RegisterItemsEarly(config);
@@ -256,13 +358,23 @@ namespace AgricultureExpansion.Integration
             {
                 MapPrefabToTemplate(itemName, templateItemName, customVisualId);
             }
+        }
+
+        public void RegisterCitySupplyAndPrefabs(FarmConfigDatabase config)
+        {
+            EnsurePrefabsMapped(config);
 
             if (_cityHooked || _registeredItemNames.Count == 0)
                 return;
 
-            RegisterSupplierContact(_registeredItemNames);
+            // Offer custom farm machines + native game shelves/fridges/conveyors/pallets at AgriFarm Supply Co.
+            var supplierCatalog = _registeredItemNames
+                .Concat(NativeWarehouseAndShelfItems.Where(id => ItemsGetter.GetByName(id, suppressError: true) != null))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            RegisterSupplierContact(supplierCatalog);
             AddToFurnitureStores(_registeredItemNames);
-            AddToImporters(_registeredItemNames);
             _cityHooked = true;
         }
 
@@ -286,12 +398,6 @@ namespace AgricultureExpansion.Integration
                 try { ContractItemsForSaleService.SetItemsForContact(kv.Key, kv.Value); } catch { }
             }
             _originalContactCatalog.Clear();
-
-            foreach (var (settings, itemName) in _addedImporterEntries)
-            {
-                try { settings.itemsAvailable?.Remove(itemName); } catch { }
-            }
-            _addedImporterEntries.Clear();
             _cityHooked = false;
         }
 
@@ -299,6 +405,7 @@ namespace AgricultureExpansion.Integration
         {
             ResetCityHooks();
             FarmCustomModelBuilder.CleanupAll();
+            AgriProductionLineRequirement.CleanupAll();
 
             foreach (var itemName in _registeredItemNames)
             {
@@ -327,7 +434,7 @@ namespace AgricultureExpansion.Integration
                         contact.SendMessage(new TextMessage("agrifarm.supplier.welcome_sms"), sendNotificationInstantly: false);
                 }
 
-                ModLogger.Info($"Registered AgriFarm Supply Co. Phone Contact ({allItemNames.Count} equipment items).");
+                ModLogger.Info($"Registered AgriFarm Supply Co. Phone Contact ({allItemNames.Count} machines & native warehouse shelves).");
             }
             catch (Exception ex)
             {
@@ -368,33 +475,6 @@ namespace AgricultureExpansion.Integration
                 }
                 catch { }
             }
-        }
-
-        private void AddToImporters(List<string> itemNames)
-        {
-            try
-            {
-                var importers = BuildingHelper.GetImportExportBuildingRegistrations();
-                if (importers == null)
-                    return;
-
-                foreach (var reg in importers)
-                {
-                    var building = BuildingHelper.GetBuilding(reg.Address);
-                    if (building?.SpecialService?.settings is ImportExportSettings settings && settings.itemsAvailable != null)
-                    {
-                        foreach (var itemName in itemNames)
-                        {
-                            if (!settings.itemsAvailable.Contains(itemName))
-                            {
-                                settings.itemsAvailable.Add(itemName);
-                                _addedImporterEntries.Add((settings, itemName));
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
         }
     }
 }

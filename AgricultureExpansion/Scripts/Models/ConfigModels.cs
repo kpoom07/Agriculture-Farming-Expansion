@@ -54,6 +54,42 @@ namespace AgricultureExpansion.Models
     {
         [JsonProperty("itemId")] public string ItemId { get; set; } = string.Empty;
         [JsonProperty("quantity")] public int Quantity { get; set; } = 1;
+        [JsonProperty("alternativeItemIds")] public List<string>? AlternativeItemIds { get; set; }
+
+        public bool MatchesItem(string? candidateItemId)
+        {
+            if (string.IsNullOrWhiteSpace(candidateItemId))
+                return false;
+            if (string.Equals(ItemId, candidateItemId, System.StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (AlternativeItemIds != null)
+            {
+                for (int i = 0; i < AlternativeItemIds.Count; i++)
+                {
+                    if (string.Equals(AlternativeItemIds[i], candidateItemId, System.StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        public IEnumerable<string> GetAllAcceptedItemIds()
+        {
+            if (!string.IsNullOrWhiteSpace(ItemId))
+                yield return ItemId;
+            if (AlternativeItemIds != null)
+            {
+                for (int i = 0; i < AlternativeItemIds.Count; i++)
+                {
+                    var alt = AlternativeItemIds[i];
+                    if (!string.IsNullOrWhiteSpace(alt) &&
+                        !string.Equals(alt, ItemId, System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        yield return alt;
+                    }
+                }
+            }
+        }
     }
 
     public sealed class RecipeDefinition
@@ -61,6 +97,7 @@ namespace AgricultureExpansion.Models
         [JsonProperty("id")] public string Id { get; set; } = string.Empty;
         [JsonProperty("displayName")] public string DisplayName { get; set; } = string.Empty;
         [JsonProperty("machineId")] public string MachineId { get; set; } = string.Empty;
+        [JsonProperty("compatibleMachineIds")] public List<string> CompatibleMachineIds { get; set; } = new();
         [JsonProperty("tier")] public string Tier { get; set; } = "Finished";
         [JsonProperty("processingHours")] public int ProcessingHours { get; set; } = 2;
         [JsonProperty("electricityCost")] public float ElectricityCost { get; set; } = 10f;
@@ -85,6 +122,14 @@ namespace AgricultureExpansion.Models
         [JsonProperty("speedMultiplier")] public float SpeedMultiplier { get; set; } = 1f;
         [JsonProperty("qualityBonus")] public float QualityBonus { get; set; }
         [JsonProperty("isStorageShelf")] public bool IsStorageShelf { get; set; }
+        [JsonProperty("nativeItemName")] public string NativeItemName { get; set; } = string.Empty;
+        [JsonProperty("specCode")] public string SpecCode { get; set; } = string.Empty;
+        [JsonProperty("footprintWidth")] public float FootprintWidth { get; set; } = 1.6f;
+        [JsonProperty("footprintDepth")] public float FootprintDepth { get; set; } = 0.9f;
+        [JsonProperty("hasBeltIn")] public bool HasBeltIn { get; set; }
+        [JsonProperty("hasBeltOut")] public bool HasBeltOut { get; set; }
+        [JsonProperty("hasPipeIn")] public bool HasPipeIn { get; set; }
+        [JsonProperty("hasPipeOut")] public bool HasPipeOut { get; set; }
     }
 
     public sealed class BalanceConfig

@@ -1,12 +1,13 @@
 {
   "EnableCompetitors": true,
-  "MaxCompetitorCompanies": 6,
+  "MaxCompetitorCompanies": 8,
   "CompetitorExpansionRate": 1.0,
   "CompetitorAggressiveness": 0.5,
   "MarketPriceSensitivity": 0.5,
   "MarketDemandSensitivity": 0.5,
   "CompetitorBankruptcyEnabled": true,
-  "CompetitorVisibleSimulation": false,
+  "CompetitorVisibleSimulation": true,
   "BackgroundSimulationInterval": 60,
-  "ConsecutiveLossDaysForClosure": 10
+  "ConsecutiveLossDaysForClosure": 10,
+  "DaysBetweenNewCompetitors": 3
 }

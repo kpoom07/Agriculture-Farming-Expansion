@@ -35,5 +35,31 @@ namespace AgricultureExpansion.Integration
                 return false;
             }
         }
+
+        public bool TryEarnMoney(float amount, string transactionKey, int gameDay, bool showNotification = true)
+        {
+            if (amount <= 0f)
+                return true;
+
+            if (SaveGameManager.Current == null)
+                return false;
+
+            try
+            {
+                var info = new TransactionInfo(transactionKey, isTaxDeductible: false);
+                return GameManager.ChangeMoneySafe(
+                    amount,
+                    info,
+                    gameDay > 0 ? gameDay : TimeHelper.CurrentDay,
+                    address: null,
+                    force: true,
+                    showNotification: showNotification);
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Error($"GameManager.ChangeMoneySafe (earn) failed ({transactionKey})", ex);
+                return false;
+            }
+        }
     }
 }

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using AgricultureExpansion.Utilities;
 using BigAmbitions.Items;
+using BigAmbitions.Tags;
 using Buildings;
 using Helpers;
 
@@ -22,15 +23,26 @@ namespace AgricultureExpansion.Integration
         {
             public string ItemId { get; }
             public string TemplateItemId { get; }
+            public string[] ShowcaseTemplateItemIds { get; }
             public float WholesalePrice { get; }
             public float RetailPrice { get; }
             public bool IsRetailSalable { get; }
             public bool IsImporterInput { get; }
 
-            public ModProductSpec(string id, string template, float wholesale, float retail, bool retailSalable, bool importerInput)
+            public ModProductSpec(
+                string id,
+                string template,
+                float wholesale,
+                float retail,
+                bool retailSalable,
+                bool importerInput,
+                params string[] showcaseTemplates)
             {
                 ItemId = id;
                 TemplateItemId = template;
+                ShowcaseTemplateItemIds = showcaseTemplates != null && showcaseTemplates.Length > 0
+                    ? showcaseTemplates
+                    : new[] { template };
                 WholesalePrice = wholesale;
                 RetailPrice = retail;
                 IsRetailSalable = retailSalable;
@@ -63,7 +75,7 @@ namespace AgricultureExpansion.Integration
             new("agrifarm:itemname_pigfeed", "ba:itemname_cornkernels", 6f, 11f, false, true),
             new("agrifarm:itemname_pestcontrol", "ba:itemname_water", 18f, 28f, false, true),
             new("agrifarm:itemname_emptybottle", "ba:itemname_glass", 2f, 4f, false, true),
-            new("agrifarm:itemname_eggcartonempty", "ba:itemname_paperbag", 1.5f, 3f, false, true),
+            new("agrifarm:itemname_eggcartonempty", "ba:itemname_glass", 1.5f, 3f, false, true),
 
             // Fresh Produce (Retail salable in Supermarket & Fruit/Veg Stores)
             new("agrifarm:itemname_spinach", "ba:itemname_lettuce", 5f, 12.5f, true, false),
@@ -77,24 +89,38 @@ namespace AgricultureExpansion.Integration
 
             // Animal Products & By-products
             new("agrifarm:itemname_eggs", "ba:itemname_freshfood", 5.5f, 13f, true, false),
-            new("agrifarm:itemname_goatmilk", "ba:itemname_milk", 7f, 16f, true, false),
-            new("agrifarm:itemname_pork", "ba:itemname_groundbeef", 9f, 21f, true, false),
+            new("agrifarm:itemname_goatmilk", "ba:itemname_milk", 7f, 16f, true, false, "ba:itemname_milk", "ba:itemname_freshfood", "ba:itemname_soda"),
+            new("agrifarm:itemname_pork", "ba:itemname_groundbeef", 9f, 21f, true, false, "ba:itemname_freshfood", "ba:itemname_frozenfood"),
             new("agrifarm:itemname_wool", "ba:itemname_freshfood", 10f, 22f, false, false),
             new("agrifarm:itemname_manure", "ba:itemname_lettuceseeds", 1.5f, 3f, false, false),
             new("agrifarm:itemname_compost", "ba:itemname_lettuceseeds", 3f, 6f, false, false),
 
+            // Intermediate Production-Line Goods (passed inline between connected machines or buffered on native shelves)
+            new("agrifarm:itemname_washedproduce", "ba:itemname_lettuce", 6f, 12f, false, false),
+            new("agrifarm:itemname_pasteurizedmilk", "ba:itemname_milk", 7.5f, 15f, false, false),
+            new("agrifarm:itemname_pressedjuice", "ba:itemname_limejuice", 8f, 16f, false, false),
+            new("agrifarm:itemname_gradedeggs", "ba:itemname_freshfood", 6.5f, 14f, false, false),
+
             // Processed Finished Goods (Retail salable)
-            new("agrifarm:itemname_bottledmilk", "ba:itemname_milk", 8.5f, 19f, true, false),
+            new("agrifarm:itemname_bottledmilk", "ba:itemname_milk", 8.5f, 19f, true, false, "ba:itemname_milk", "ba:itemname_freshfood", "ba:itemname_soda"),
             new("agrifarm:itemname_yogurt", "ba:itemname_freshfood", 9f, 20f, true, false),
-            new("agrifarm:itemname_fruitjuice", "ba:itemname_limejuice", 9.5f, 21f, true, false),
+            new("agrifarm:itemname_fruitjuice", "ba:itemname_limejuice", 9.5f, 21f, true, false, "ba:itemname_limejuice", "ba:itemname_soda", "ba:itemname_freshfood"),
             new("agrifarm:itemname_packedfruit", "ba:itemname_apple", 9f, 20f, true, false),
             new("agrifarm:itemname_packedveg", "ba:itemname_lettuce", 8f, 18f, true, false),
             new("agrifarm:itemname_eggcarton", "ba:itemname_freshfood", 10f, 23f, true, false),
-            new("agrifarm:itemname_packedmeat", "ba:itemname_groundbeef", 14f, 31f, true, false),
+            new("agrifarm:itemname_packedmeat", "ba:itemname_groundbeef", 14f, 31f, true, false, "ba:itemname_freshfood", "ba:itemname_frozenfood"),
             new("agrifarm:itemname_yarn", "ba:itemname_expensivegift", 15f, 34f, true, false)
         };
 
+        private static readonly (string ItemId, string[] ShowcaseTemplates)[] VanillaRetailShowcasePatches =
+        {
+            // Meat Cow produces vanilla ground beef; allow selling it in supermarket coolers & freezers too
+            ("ba:itemname_groundbeef", new[] { "ba:itemname_freshfood", "ba:itemname_frozenfood" })
+        };
+
         private readonly HashSet<string> _registeredIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _patchedVanillaShowcaseIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<Item, (bool IsDemanded, bool CanPutInBasket)> _originalVanillaRetailFlags = new();
         private readonly Dictionary<Item, string[]> _originalShelfShowcase = new();
         private readonly Dictionary<BusinessType, BusinessProduct[]> _originalBusinessProducts = new();
         private readonly List<(ImportExportSettings Settings, string ItemName)> _addedImporterEntries = new();
@@ -129,17 +155,39 @@ namespace AgricultureExpansion.Integration
                         item.showBoxAsHandItem = true;
                         item.isSpecialRivalOnly = false;
                         item.isSeasonalForSale = false;
+                        item.isSeasonalItemFromAIBusiness = false;
+                        item.isFurniture = false;
+                        item.isProducer = false;
+                        item.isAccessory = false;
+                        item.isReadable = false;
+                        item.isSpecialGift = false;
+                        item.cargoCapacity = 0;
+                        item.itemsWhitelist = Array.Empty<string>();
+                        item.canPutInShoppingBasket = spec.IsRetailSalable;
+                        if (!spec.IsRetailSalable)
+                            item.isConsumable = false;
+
+                        // Never inherit special container/bag/functional tags (e.g. isbag) from cloned templates,
+                        // otherwise ItemsGetter.GetRandomBag() can pick mod items at supermarket checkouts!
+                        SanitizeClonedTags(item, spec.IsRetailSalable);
 
                         ItemsGetter.RegisterModItem(item);
-                        GameEquipmentRegistrar.MapPrefabToTemplate(spec.ItemId, template.itemName);
                         _registeredIds.Add(spec.ItemId);
                         regCount++;
                     }
 
+                    // Always ensure PrefabCache & ItemControllerCache are mapped on City load
+                    // (PrefabHelper.OnGameUnloaded clears both caches between scene loads).
+                    GameEquipmentRegistrar.MapPrefabToTemplate(spec.ItemId, template.itemName);
+
                     if (spec.IsRetailSalable)
                     {
                         AttachToRetailStores(spec.ItemId, template.itemName);
-                        PatchShowcaseShelves(spec.ItemId, template.itemName);
+                        int patched = PatchShowcaseShelves(spec.ItemId, spec.ShowcaseTemplateItemIds);
+                        if (patched == 0)
+                        {
+                            PatchShowcaseShelves(spec.ItemId, "ba:itemname_freshfood");
+                        }
                         if (SaveGameManager.Current != null)
                         {
                             try { ProductMarketHelper.UpdateMarketDemand(spec.ItemId, item, SaveGameManager.Current); }
@@ -158,8 +206,73 @@ namespace AgricultureExpansion.Integration
                 }
             }
 
+            foreach (var (vanillaItemId, showcaseTemplates) in VanillaRetailShowcasePatches)
+            {
+                try
+                {
+                    var vanillaItem = ItemsGetter.GetByName(vanillaItemId, suppressError: true);
+                    if (vanillaItem == null)
+                        continue;
+
+                    if (!_originalVanillaRetailFlags.ContainsKey(vanillaItem))
+                        _originalVanillaRetailFlags[vanillaItem] = (vanillaItem.isADemandedProduct, vanillaItem.canPutInShoppingBasket);
+
+                    vanillaItem.isADemandedProduct = true;
+                    vanillaItem.canPutInShoppingBasket = true;
+
+                    AttachToRetailStores(vanillaItemId, vanillaItemId);
+                    if (PatchShowcaseShelves(vanillaItemId, showcaseTemplates) > 0)
+                        _patchedVanillaShowcaseIds.Add(vanillaItemId);
+
+                    if (SaveGameManager.Current != null)
+                    {
+                        try { ProductMarketHelper.UpdateMarketDemand(vanillaItemId, vanillaItem, SaveGameManager.Current); }
+                        catch { }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ModLogger.Warn($"Failed to patch vanilla showcase item '{vanillaItemId}': {ex.Message}");
+                }
+            }
+
             if (regCount > 0)
                 ModLogger.Info($"Registered {regCount} new agricultural product(s) into ItemsGetter & market catalogs.");
+        }
+
+        private static void SanitizeClonedTags(Item item, bool isRetailSalable)
+        {
+            if (item.tagIndexes == null)
+                return;
+
+            if (!isRetailSalable)
+            {
+                item.tagIndexes.Clear();
+                return;
+            }
+
+            try
+            {
+                item.tagIndexes.Remove(TagRef.Itemtag.isbag);
+                item.tagIndexes.Remove(TagRef.Itemtag.isbox);
+                item.tagIndexes.Remove(TagRef.Itemtag.isshoppingcontainer);
+                item.tagIndexes.Remove(TagRef.Itemtag.isshoppingcontainerprovider);
+                item.tagIndexes.Remove(TagRef.Itemtag.isstockcontainer);
+                item.tagIndexes.Remove(TagRef.Itemtag.issealedcontainer);
+                item.tagIndexes.Remove(TagRef.Itemtag.discardcontainerwhenempty);
+                item.tagIndexes.Remove(TagRef.Itemtag.isfuelcontainer);
+                item.tagIndexes.Remove(TagRef.Itemtag.isticket);
+                item.tagIndexes.Remove(TagRef.Itemtag.isumbrella);
+                item.tagIndexes.Remove(TagRef.Itemtag.ismop);
+                item.tagIndexes.Remove(TagRef.Itemtag.cannotsell);
+                item.tagIndexes.Remove(TagRef.Itemtag.cannottakeoutside);
+                item.tagIndexes.Remove(TagRef.Itemtag.cannotmoveinresidential);
+                item.tagIndexes.Remove(TagRef.Itemtag.seasonal);
+            }
+            catch
+            {
+                // Ignore if TagDatabase isn't initialized in test/non-Unity contexts
+            }
         }
 
         private void AttachToRetailStores(string productId, string templateItemName)
@@ -188,27 +301,43 @@ namespace AgricultureExpansion.Integration
             }
         }
 
-        private void PatchShowcaseShelves(string productId, string templateItemName)
+        private int PatchShowcaseShelves(string productId, params string[] showcaseTemplateItemNames)
         {
-            foreach (var shelf in ItemsGetter.AllItems)
+            if (showcaseTemplateItemNames == null || showcaseTemplateItemNames.Length == 0)
+                return 0;
+
+            int patchedCount = 0;
+            foreach (var templateItemName in showcaseTemplateItemNames)
             {
-                if (shelf == null || shelf.itemsThatCanShowcase == null)
-                    continue;
-                if ((shelf.type & ItemType.ShowcaseShelf) == 0)
-                    continue;
-                if (!shelf.itemsThatCanShowcase.Contains(templateItemName))
-                    continue;
-                if (shelf.itemsThatCanShowcase.Contains(productId))
+                if (string.IsNullOrWhiteSpace(templateItemName))
                     continue;
 
-                try { ShelfController.RegisterItemToShow(productId, shelf.itemName, templateItemName); }
-                catch { }
+                foreach (var shelf in ItemsGetter.AllItems)
+                {
+                    if (shelf == null || shelf.itemsThatCanShowcase == null)
+                        continue;
+                    if ((shelf.type & ItemType.ShowcaseShelf) == 0)
+                        continue;
+                    if (!shelf.itemsThatCanShowcase.Contains(templateItemName))
+                        continue;
+                    if (shelf.itemsThatCanShowcase.Contains(productId))
+                    {
+                        patchedCount++;
+                        continue;
+                    }
 
-                if (!_originalShelfShowcase.ContainsKey(shelf))
-                    _originalShelfShowcase[shelf] = shelf.itemsThatCanShowcase.ToArray();
+                    try { ShelfController.RegisterItemToShow(productId, shelf.itemName, templateItemName); }
+                    catch { }
 
-                shelf.itemsThatCanShowcase = shelf.itemsThatCanShowcase.Concat(new[] { productId }).ToArray();
+                    if (!_originalShelfShowcase.ContainsKey(shelf))
+                        _originalShelfShowcase[shelf] = shelf.itemsThatCanShowcase.ToArray();
+
+                    shelf.itemsThatCanShowcase = shelf.itemsThatCanShowcase.Concat(new[] { productId }).ToArray();
+                    patchedCount++;
+                }
             }
+
+            return patchedCount;
         }
 
         private void AddToImporters(string itemId)
@@ -256,6 +385,22 @@ namespace AgricultureExpansion.Integration
                 try { settings.itemsAvailable?.Remove(itemName); } catch { }
             }
             _addedImporterEntries.Clear();
+
+            foreach (var kv in _originalVanillaRetailFlags)
+            {
+                if (kv.Key != null)
+                {
+                    kv.Key.isADemandedProduct = kv.Value.IsDemanded;
+                    kv.Key.canPutInShoppingBasket = kv.Value.CanPutInBasket;
+                }
+            }
+            _originalVanillaRetailFlags.Clear();
+
+            foreach (var id in _patchedVanillaShowcaseIds)
+            {
+                try { ShelfController.UnregisterItemToShow(id); } catch { }
+            }
+            _patchedVanillaShowcaseIds.Clear();
 
             foreach (var id in _registeredIds)
             {

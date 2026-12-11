@@ -56,40 +56,128 @@ namespace AgricultureExpansion.Integration
                         IsTemporarilyClosed = reg.temporarilyClosed
                     };
 
+                    var seenInstanceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    void TryAddItemInstance(string fallbackKey, ItemInstance? inst)
+                    {
+                        if (inst == null || string.IsNullOrEmpty(inst.itemName))
+                            return;
+
+                        string instId = !string.IsNullOrEmpty(inst.id) ? inst.id : fallbackKey;
+                        if (!seenInstanceIds.Add(instId))
+                            return;
+
+                        // Migrate any legacy mod storage shelf IDs directly to Native Big Ambitions shelves
+                        if (string.Equals(inst.itemName, "agrifarm:itemname_eqfarmstoragerack", StringComparison.OrdinalIgnoreCase))
+                            inst.itemName = "ba:itemname_palletshelf";
+                        else if (string.Equals(inst.itemName, "agrifarm:itemname_eqfarmcoldstorage", StringComparison.OrdinalIgnoreCase))
+                            inst.itemName = "ba:itemname_industrialfridge";
+
+                        string? eqId = GameEquipmentRegistrar.TryExtractEquipmentId(inst.itemName, _config);
+                        if (string.IsNullOrEmpty(eqId))
+                        {
+                            var def = inst.ItemCached ?? ItemsGetter.GetByName(inst.itemName, suppressError: true);
+                            if (TryClassifyNativeFarmItem(inst.itemName, def, out var nativeMapped))
+                                eqId = nativeMapped;
+                        }
+
+                        if (string.IsNullOrEmpty(eqId))
+                            return;
+
+                        var eqDef = _config.GetEquipment(eqId);
+                        snap.PlacedStations.Add(new PlacedStationSnapshot
+                        {
+                            InstanceId = instId,
+                            EquipmentId = eqId!,
+                            Kind = ParseStationKind(eqDef?.StationKind),
+                            HasWorldTransform = true,
+                            PositionX = inst.position.x,
+                            PositionZ = inst.position.z,
+                            RotationY = inst.yRotation
+                        });
+                    }
+
                     if (reg.itemInstances != null)
                     {
                         foreach (var kv in reg.itemInstances)
+                            TryAddItemInstance(kv.Key.ToString(), kv.Value);
+                    }
+
+                    // Fallback 1: Scan SaveGameManager.Current.WorldItemsHashSet for items at this address
+                    // (catches items placed via Interior Designer / Blueprint before reg.itemInstances syncs)
+                    var worldItems = SaveGameManager.Current?.WorldItemsHashSet;
+                    if (worldItems != null && reg.Address != null)
+                    {
+                        foreach (var inst in worldItems)
                         {
-                            var inst = kv.Value;
                             if (inst == null || string.IsNullOrEmpty(inst.itemName))
                                 continue;
 
-                            string? eqId = GameEquipmentRegistrar.TryExtractEquipmentId(inst.itemName, _config);
-                            if (string.IsNullOrEmpty(eqId))
+                            bool sameAddr = false;
+                            if (inst.AddressCached != null)
                             {
-                                // Reuse-first: recognize Vanilla Hydroponic Planter & Garden Workstation & Storage Shelves!
-                                if (string.Equals(inst.itemName, "ba:itemname_hydroponicplanter", StringComparison.OrdinalIgnoreCase))
-                                    eqId = "hydroponic_rack";
-                                else if (string.Equals(inst.itemName, "ba:itemname_garden", StringComparison.OrdinalIgnoreCase))
-                                    eqId = "orchard_planter";
-                                else
-                                {
-                                    var def = inst.ItemCached ?? ItemsGetter.GetByName(inst.itemName, suppressError: true);
-                                    if (def != null && (def.type & ItemType.StorageShelf) != 0)
-                                        eqId = "farm_storage_rack";
-                                }
+                                sameAddr = inst.AddressCached.streetNumber == reg.Address.streetNumber &&
+                                           string.Equals(inst.AddressCached.streetName, reg.Address.streetName, StringComparison.OrdinalIgnoreCase);
+                            }
+                            else if (!string.IsNullOrEmpty(inst.streetName))
+                            {
+                                sameAddr = inst.streetNumber == reg.Address.streetNumber &&
+                                           string.Equals(inst.streetName, reg.Address.streetName, StringComparison.OrdinalIgnoreCase);
                             }
 
-                            if (string.IsNullOrEmpty(eqId))
+                            if (sameAddr)
+                                TryAddItemInstance($"world_{inst.GetHashCode()}", inst);
+                        }
+                    }
+
+                    // Fallback 2: If player is currently inside this building, include live BuildingManager controllers
+                    var game = SaveGameManager.Current;
+                    if (game != null && reg.Address != null &&
+                        BuildingManager.Instance != null &&
+                        BuildingManager.Instance.allItemControllers != null &&
+                        game.CurrentStreetNumber == reg.Address.streetNumber &&
+                        string.Equals(game.CurrentStreetName, reg.Address.streetName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var liveCtrls = BuildingManager.Instance.allItemControllers;
+                        for (int i = 0; i < liveCtrls.Count; i++)
+                        {
+                            var ic = liveCtrls[i];
+                            if (ic == null || !ic.gameObject.activeInHierarchy)
                                 continue;
 
-                            var eqDef = _config.GetEquipment(eqId);
-                            snap.PlacedStations.Add(new PlacedStationSnapshot
+                            if (ic.ItemInstance != null)
                             {
-                                InstanceId = kv.Key.ToString(),
-                                EquipmentId = eqId!,
-                                Kind = ParseStationKind(eqDef?.StationKind)
-                            });
+                                TryAddItemInstance($"live_{ic.GetInstanceID()}", ic.ItemInstance);
+                            }
+                            else if (!string.IsNullOrEmpty(ic.itemName))
+                            {
+                                string liveKey = $"live_{ic.GetInstanceID()}";
+                                if (!seenInstanceIds.Add(liveKey))
+                                    continue;
+
+                                string? eqId = GameEquipmentRegistrar.TryExtractEquipmentId(ic.itemName, _config);
+                                if (string.IsNullOrEmpty(eqId))
+                                {
+                                    var def = ItemsGetter.GetByName(ic.itemName, suppressError: true);
+                                    if (TryClassifyNativeFarmItem(ic.itemName, def, out var nativeMapped))
+                                        eqId = nativeMapped;
+                                }
+                                if (string.IsNullOrEmpty(eqId))
+                                    continue;
+
+                                var eqDef = _config.GetEquipment(eqId);
+                                var pos = ic.transform.position;
+                                snap.PlacedStations.Add(new PlacedStationSnapshot
+                                {
+                                    InstanceId = liveKey,
+                                    EquipmentId = eqId!,
+                                    Kind = ParseStationKind(eqDef?.StationKind),
+                                    HasWorldTransform = true,
+                                    PositionX = pos.x,
+                                    PositionZ = pos.z,
+                                    RotationY = ic.transform.eulerAngles.y
+                                });
+                            }
                         }
                     }
 
@@ -121,10 +209,6 @@ namespace AgricultureExpansion.Integration
                     if (!string.Equals(FormatAddressKey(emp.assignedAddress), addressKey, StringComparison.OrdinalIgnoreCase))
                         continue;
 
-                    bool working = false;
-                    try { working = !emp.isAbsent && emp.IsWorking(false, default); }
-                    catch { working = !emp.isAbsent && emp.assignedWeeklyHours > 0; }
-
                     string fullName = emp.id;
                     try
                     {
@@ -134,7 +218,33 @@ namespace AgricultureExpansion.Integration
                     catch { }
 
                     string skill = string.Empty;
-                    try { skill = emp.GetPrimarySkill() ?? string.Empty; } catch { }
+                    float skillPct = 50f;
+                    try
+                    {
+                        skill = emp.GetPrimarySkill() ?? string.Empty;
+                        if (!string.IsNullOrEmpty(skill))
+                        {
+                            float val = emp.GetSkillValue(skill);
+                            if (val >= 0f)
+                                skillPct = Math.Min(100f, val);
+                        }
+                    }
+                    catch { }
+
+                    bool working = false;
+                    try
+                    {
+                        if (!emp.isAbsent)
+                        {
+                            // Drivers / warehouse workers assigned to a Farm building often do not use
+                            // painted building WorkShifts (matching native Warehouse VehicleSlot drivers),
+                            // so treat unscheduled driver-capable staff as available on demand.
+                            working = emp.IsAssignedToAnyWorkShift()
+                                ? emp.IsWorking(false, default)
+                                : (emp.assignedWeeklyHours > 0 || Production.FarmWarehouseDispatchService.IsDriverCapableSkill(skill));
+                        }
+                    }
+                    catch { working = !emp.isAbsent && (emp.assignedWeeklyHours > 0 || Production.FarmWarehouseDispatchService.IsDriverCapableSkill(skill)); }
 
                     result.Add(new FarmEmployeeSnapshot
                     {
@@ -144,8 +254,37 @@ namespace AgricultureExpansion.Integration
                         AssignedWeeklyHours = emp.assignedWeeklyHours,
                         IsAbsent = emp.isAbsent,
                         IsWorkingNow = working,
-                        PrimarySkillName = skill
+                        PrimarySkillName = skill,
+                        PrimarySkillPct = skillPct
                     });
+                }
+
+                // Merge professionals hired via RealLifeOverhaul's "Open Roles" ("เปิดตำแหน่งงาน")
+                var rloPeople = RLOHiringBridge.GetRLOPeopleAtAddress(addressKey);
+                if (rloPeople.Count > 0)
+                {
+                    var existingIds = new HashSet<string>(result.Select(x => x.EmployeeId), StringComparer.OrdinalIgnoreCase);
+                    foreach (var p in rloPeople)
+                    {
+                        if (!p.IsOffGamePayroll)
+                            continue;
+
+                        string rloEmpId = "rlo_" + (!string.IsNullOrWhiteSpace(p.ProfileId) ? p.ProfileId : p.FullName.Replace(" ", "_"));
+                        if (!existingIds.Add(rloEmpId))
+                            continue;
+
+                        result.Add(new FarmEmployeeSnapshot
+                        {
+                            EmployeeId = rloEmpId,
+                            FullName = p.FullName,
+                            HourlyWage = p.HourlyWage,
+                            AssignedWeeklyHours = 40,
+                            IsAbsent = false,
+                            IsWorkingNow = true,
+                            PrimarySkillName = "RLO Open Roles",
+                            PrimarySkillPct = 75f
+                        });
+                    }
                 }
             }
             catch (Exception ex)
@@ -263,11 +402,12 @@ namespace AgricultureExpansion.Integration
                         if (remaining <= 0) break;
                         if (inst?.cargoInstances == null) continue;
 
-                        foreach (var outer in inst.cargoInstances)
+                        for (int k = inst.cargoInstances.Count - 1; k >= 0 && remaining > 0; k--)
                         {
-                            if (remaining <= 0) break;
+                            var outer = inst.cargoInstances[k];
                             if (outer?.nestedCargoInstances == null) continue;
 
+                            bool touched = false;
                             for (int j = outer.nestedCargoInstances.Count - 1; j >= 0 && remaining > 0; j--)
                             {
                                 var nested = outer.nestedCargoInstances[j];
@@ -278,12 +418,22 @@ namespace AgricultureExpansion.Integration
                                 nested.amount -= take;
                                 remaining -= take;
                                 consumed += take;
+                                touched = true;
                                 if (nested.amount <= 0)
                                     outer.nestedCargoInstances.RemoveAt(j);
                             }
 
-                            try { inst.OnItemsInCargoUpdated()?.Invoke(); } catch { }
+                            if (touched && outer.nestedCargoInstances.Count == 0 &&
+                                string.Equals(outer.itemName, "ba:itemname_pallet", StringComparison.OrdinalIgnoreCase))
+                            {
+                                inst.ReduceFromCargo(outer, outer.amount);
+                            }
+
+                            if (touched)
+                                try { inst.OnItemsInCargoUpdated()?.Invoke(); } catch { }
                         }
+
+                        try { BuildingHelper.RemoveEmptyCargo(inst.cargoInstances); } catch { }
                     }
                 }
 
@@ -315,49 +465,138 @@ namespace AgricultureExpansion.Integration
                 int remaining = amount;
                 int deposited = 0;
 
-                // Prioritize StorageShelves (Farm Storage Racks, Cold Storage, Vanilla Storage Shelves & Pallet Shelves)
+                // Use 100% Native Big Ambitions StorageShelves & Cold Storage Fridges/Freezers
+                // (prioritizing Cold Storage units first for perishable dairy, meat, eggs & fresh produce)
+                bool preferCold = IsPerishableOutput(itemId);
                 var shelves = reg.itemInstances.Values
-                    .Where(inst => inst != null &&
-                                   ((inst.ItemCached ?? ItemsGetter.GetByName(inst.itemName, suppressError: true))?.type & ItemType.StorageShelf) != 0)
+                    .Where(inst => inst != null && IsValidNativeProduceStorage(inst))
+                    .OrderByDescending(inst => preferCold && IsColdStorageItemName(inst.itemName) ? 1 : 0)
                     .ToList();
+
+                var palletDef = ItemsGetter.GetByName("ba:itemname_pallet", suppressError: true);
+                int palletCap = Math.Max(1, palletDef?.cargoCapacity ?? 20);
 
                 foreach (var shelf in shelves)
                 {
                     if (remaining <= 0) break;
 
-                    // 1. Top up existing partial cargo stacks of the same item
-                    if (shelf.cargoInstances != null)
-                    {
-                        foreach (var existing in shelf.cargoInstances)
-                        {
-                            if (remaining <= 0) break;
-                            if (existing == null || !string.Equals(existing.itemName, itemId, StringComparison.OrdinalIgnoreCase))
-                                continue;
+                    int shelfDepositedBefore = deposited;
+                    var shelfDef = shelf.ItemCached ?? ItemsGetter.GetByName(shelf.itemName, suppressError: true);
+                    bool isPalletShelf = IsPalletOnlyShelf(shelf.itemName, shelfDef);
 
-                            int room = Math.Max(0, boxSize - existing.amount);
-                            if (room > 0)
+                    if (isPalletShelf)
+                    {
+                        // Pallet shelves (e.g. ba:itemname_palletshelf in Warehouses) only accept ba:itemname_pallet
+                        // with boxes stored inside pallet.nestedCargoInstances.
+                        if (shelf.cargoInstances != null)
+                        {
+                            // 1a. Top up partial nested boxes of the same item on existing pallets
+                            foreach (var outer in shelf.cargoInstances)
                             {
-                                int add = Math.Min(remaining, room);
-                                existing.amount += add;
-                                remaining -= add;
-                                deposited += add;
+                                if (remaining <= 0) break;
+                                if (outer?.nestedCargoInstances == null) continue;
+
+                                foreach (var nested in outer.nestedCargoInstances)
+                                {
+                                    if (remaining <= 0) break;
+                                    if (nested == null || !string.Equals(nested.itemName, itemId, StringComparison.OrdinalIgnoreCase))
+                                        continue;
+
+                                    int room = Math.Max(0, boxSize - nested.amount);
+                                    if (room > 0)
+                                    {
+                                        int add = Math.Min(remaining, room);
+                                        nested.amount += add;
+                                        remaining -= add;
+                                        deposited += add;
+                                    }
+                                }
                             }
+
+                            // 1b. Add new boxes onto existing pallets that are empty or already hold this item
+                            foreach (var outer in shelf.cargoInstances)
+                            {
+                                if (remaining <= 0) break;
+                                if (outer == null || !string.Equals(outer.itemName, "ba:itemname_pallet", StringComparison.OrdinalIgnoreCase))
+                                    continue;
+
+                                outer.nestedCargoInstances ??= new List<NestedCargoInstance>();
+                                bool compatiblePallet = outer.nestedCargoInstances.Count == 0 ||
+                                                        outer.nestedCargoInstances.All(n => n != null && string.Equals(n.itemName, itemId, StringComparison.OrdinalIgnoreCase));
+                                if (!compatiblePallet)
+                                    continue;
+
+                                while (remaining > 0 && outer.nestedCargoInstances.Count < palletCap)
+                                {
+                                    int chunk = Math.Min(remaining, boxSize);
+                                    outer.nestedCargoInstances.Add(new NestedCargoInstance(itemId, chunk, Math.Max(1f, unitWholesalePrice), null));
+                                    remaining -= chunk;
+                                    deposited += chunk;
+                                }
+                            }
+                        }
+
+                        // 2. Add new pallets filled with boxes while the pallet shelf has free pallet slots
+                        while (remaining > 0)
+                        {
+                            var pallet = new CargoInstance("ba:itemname_pallet", 1, 0f, paid: true)
+                            {
+                                nestedCargoInstances = new List<NestedCargoInstance>()
+                            };
+
+                            int palletUnits = 0;
+                            int simRemaining = remaining;
+                            while (simRemaining > 0 && pallet.nestedCargoInstances.Count < palletCap)
+                            {
+                                int chunk = Math.Min(simRemaining, boxSize);
+                                pallet.nestedCargoInstances.Add(new NestedCargoInstance(itemId, chunk, Math.Max(1f, unitWholesalePrice), null));
+                                simRemaining -= chunk;
+                                palletUnits += chunk;
+                            }
+
+                            if (!shelf.TryToAddToCargo(pallet))
+                                break;
+
+                            remaining -= palletUnits;
+                            deposited += palletUnits;
+                        }
+                    }
+                    else
+                    {
+                        // 1. Top up existing partial cargo stacks of the same item
+                        if (shelf.cargoInstances != null)
+                        {
+                            foreach (var existing in shelf.cargoInstances)
+                            {
+                                if (remaining <= 0) break;
+                                if (existing == null || !string.Equals(existing.itemName, itemId, StringComparison.OrdinalIgnoreCase))
+                                    continue;
+
+                                int room = Math.Max(0, boxSize - existing.amount);
+                                if (room > 0)
+                                {
+                                    int add = Math.Min(remaining, room);
+                                    existing.amount += add;
+                                    remaining -= add;
+                                    deposited += add;
+                                }
+                            }
+                        }
+
+                        // 2. Add new CargoInstance boxes while shelf has capacity
+                        while (remaining > 0)
+                        {
+                            int chunk = Math.Min(remaining, boxSize);
+                            var box = new CargoInstance(itemId, chunk, Math.Max(1f, unitWholesalePrice), paid: true);
+                            if (!shelf.TryToAddToCargo(box))
+                                break;
+
+                            remaining -= chunk;
+                            deposited += chunk;
                         }
                     }
 
-                    // 2. Add new CargoInstance boxes while shelf has capacity
-                    while (remaining > 0)
-                    {
-                        int chunk = Math.Min(remaining, boxSize);
-                        var box = new CargoInstance(itemId, chunk, Math.Max(1f, unitWholesalePrice), paid: true);
-                        if (!shelf.TryToAddToCargo(box))
-                            break;
-
-                        remaining -= chunk;
-                        deposited += chunk;
-                    }
-
-                    if (deposited > 0)
+                    if (deposited > shelfDepositedBefore)
                     {
                         try { shelf.OnItemsInCargoUpdated()?.Invoke(); } catch { }
                     }
@@ -400,6 +639,198 @@ namespace AgricultureExpansion.Integration
                     return false;
             }
             return true;
+        }
+
+        public List<WarehouseDestinationSnapshot> GetPlayerDestinationWarehouses()
+        {
+            var result = new List<WarehouseDestinationSnapshot>();
+            if (SaveGameManager.Current == null)
+                return result;
+
+            try
+            {
+                var playerRegs = BuildingHelper.GetPlayerBuildingRegistrations(null, null);
+                if (playerRegs == null)
+                    return result;
+
+                foreach (var reg in playerRegs)
+                {
+                    if (reg == null || !reg.HasEstablishedBusiness)
+                        continue;
+
+                    if (!string.Equals(reg.businessTypeName, "ba:businesstype_warehouse", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    int shelfCount = 0;
+                    if (reg.itemInstances != null)
+                    {
+                        foreach (var inst in reg.itemInstances.Values)
+                        {
+                            if (inst != null && IsValidNativeProduceStorage(inst))
+                                shelfCount++;
+                        }
+                    }
+
+                    result.Add(new WarehouseDestinationSnapshot
+                    {
+                        AddressKey = FormatAddressKey(reg.Address),
+                        BusinessName = string.IsNullOrWhiteSpace(reg.BusinessName) ? reg.GetDisplayName() : reg.BusinessName,
+                        Neighborhood = reg.Neighborhood ?? string.Empty,
+                        IsTemporarilyClosed = reg.temporarilyClosed,
+                        StorageShelfCount = shelfCount
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Warn($"Failed to scan player destination warehouses: {ex.Message}");
+            }
+
+            return result;
+        }
+
+        public List<FarmVehicleSnapshot> GetFarmVehicles(string addressKey)
+        {
+            var result = new List<FarmVehicleSnapshot>();
+            var game = SaveGameManager.Current;
+            if (game == null || string.IsNullOrWhiteSpace(addressKey))
+                return result;
+
+            try
+            {
+                var reg = FindPlayerBuildingRegistration(addressKey);
+                if (reg is not Entities.Warehouse wh)
+                    return result;
+
+                var vehicleById = new Dictionary<string, VehicleInstance>(StringComparer.OrdinalIgnoreCase);
+                if (game.VehicleInstances != null)
+                {
+                    foreach (var v in game.VehicleInstances)
+                    {
+                        if (v != null && !string.IsNullOrWhiteSpace(v.id))
+                            vehicleById[v.id] = v;
+                    }
+                }
+
+                var seenVehicleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                void AddVehicleSnapshot(string? vehicleId, string? driverId, bool isFromSlot)
+                {
+                    if (string.IsNullOrWhiteSpace(vehicleId) || !seenVehicleIds.Add(vehicleId!))
+                        return;
+
+                    if (!vehicleById.TryGetValue(vehicleId!, out var veh) || veh == null)
+                        return;
+
+                    int maxBoxes = 0;
+                    try { maxBoxes = Math.Max(0, veh.GetMaxCargoSize()); } catch { }
+                    if (maxBoxes <= 0)
+                        return;
+
+                    string driverName = string.Empty;
+                    bool driverWorking = false;
+                    if (!string.IsNullOrWhiteSpace(driverId) && game.EmployeeInstances != null)
+                    {
+                        var drv = game.EmployeeInstances.FirstOrDefault(e =>
+                            e != null && !e.IsCandidate &&
+                            string.Equals(e.id, driverId, StringComparison.OrdinalIgnoreCase));
+                        if (drv != null)
+                        {
+                            driverName = drv.id;
+                            try
+                            {
+                                var n = drv.GetEmployeeNameWithInfo();
+                                if (!string.IsNullOrWhiteSpace(n)) driverName = n;
+                            }
+                            catch { }
+
+                            try
+                            {
+                                if (!drv.isAbsent)
+                                {
+                                    // Warehouse VehicleSlot drivers don't use normal building WorkShift schedules;
+                                    // they operate automatically with assignedWeeklyHours (e.g. 40h/wk) via VehicleSlot.
+                                    driverWorking = drv.IsAssignedToAnyWorkShift()
+                                        ? drv.IsWorking(false, default)
+                                        : true;
+                                }
+                            }
+                            catch { driverWorking = !drv.isAbsent; }
+                        }
+                    }
+
+                    result.Add(new FarmVehicleSnapshot
+                    {
+                        VehicleId = veh.id,
+                        VehicleTypeName = veh.vehicleTypeName ?? string.Empty,
+                        MaxCargoBoxes = maxBoxes,
+                        AssignedDriverId = driverId ?? string.Empty,
+                        AssignedDriverName = driverName,
+                        IsDriverWorkingNow = driverWorking,
+                        IsFromSlot = isFromSlot
+                    });
+                }
+
+                // 1. Vehicles assigned to native Warehouse vehicleSlots
+                if (wh.vehicleSlots != null)
+                {
+                    foreach (var slot in wh.vehicleSlots)
+                    {
+                        if (slot == null || string.IsNullOrWhiteSpace(slot.vehicleInstanceId))
+                            continue;
+
+                        AddVehicleSnapshot(slot.vehicleInstanceId, slot.employeeDriverId, isFromSlot: true);
+                    }
+                }
+
+                // 2. Vehicles physically parked in the farm warehouse's parking spots
+                try
+                {
+                    var parkedIds = wh.GetVehiclesInParkingSpots();
+                    if (parkedIds != null)
+                    {
+                        foreach (var pid in parkedIds)
+                            AddVehicleSnapshot(pid, null, isFromSlot: false);
+                    }
+                }
+                catch { }
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Warn($"Failed to scan farm vehicles at '{addressKey}': {ex.Message}");
+            }
+
+            return result;
+        }
+
+        public int GetItemBoxSize(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId))
+                return 20;
+            try
+            {
+                var def = ItemsGetter.GetByName(itemId, suppressError: true);
+                return Math.Max(1, def?.boxSize ?? 20);
+            }
+            catch
+            {
+                return 20;
+            }
+        }
+
+        public float GetItemWholesalePrice(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId))
+                return 6f;
+            try
+            {
+                var def = ItemsGetter.GetByName(itemId, suppressError: true);
+                return Math.Max(1f, def?.wholesalePrice ?? 6f);
+            }
+            catch
+            {
+                return 6f;
+            }
         }
 
         public CompatibilitySnapshot GetCompatibilityInfo()
@@ -446,6 +877,128 @@ namespace AgricultureExpansion.Integration
 
         public static string FormatAddressKey(Address? address)
             => address == null ? string.Empty : $"{address.streetNumber}|{address.streetName}";
+
+        public static bool IsColdStorageItemName(string? itemName)
+        {
+            if (string.IsNullOrEmpty(itemName))
+                return false;
+
+            return itemName!.IndexOf("fridge", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemName.IndexOf("freezer", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   string.Equals(itemName, "agrifarm:itemname_eqfarmcoldstorage", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsPalletOnlyShelf(string? itemName, Item? def)
+        {
+            if (string.Equals(itemName, "ba:itemname_palletshelf", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (def?.itemsWhitelist != null && def.itemsWhitelist.Length > 0)
+            {
+                return def.itemsWhitelist.Any(w => string.Equals(w, "ba:itemname_pallet", StringComparison.OrdinalIgnoreCase));
+            }
+
+            return false;
+        }
+
+        private static bool IsValidNativeProduceStorage(ItemInstance inst)
+        {
+            var def = inst.ItemCached ?? ItemsGetter.GetByName(inst.itemName, suppressError: true);
+            if (def == null)
+                return false;
+
+            if ((def.type & ItemType.StorageShelf) != 0)
+                return true;
+
+            if (def.cargoCapacity > 0 && (IsColdStorageItemName(inst.itemName) ||
+                                          string.Equals(inst.itemName, "ba:itemname_woodenproductcrate", StringComparison.OrdinalIgnoreCase) ||
+                                          string.Equals(inst.itemName, "ba:itemname_fruitpallet", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsPerishableOutput(string itemId)
+        {
+            return itemId.IndexOf("milk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemId.IndexOf("cheese", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemId.IndexOf("yogurt", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemId.IndexOf("meat", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemId.IndexOf("beef", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemId.IndexOf("pork", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemId.IndexOf("egg", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   itemId.IndexOf("juice", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool TryClassifyNativeFarmItem(string? itemName, out string mappedEquipmentId)
+            => TryClassifyNativeFarmItem(itemName, isStorageShelfType: false, out mappedEquipmentId);
+
+        public static bool TryClassifyNativeFarmItem(string? itemName, Item? itemDef, out string mappedEquipmentId)
+            => TryClassifyNativeFarmItem(itemName, itemDef != null && (itemDef.type & ItemType.StorageShelf) != 0, out mappedEquipmentId);
+
+        public static bool TryClassifyNativeFarmItem(string? itemName, bool isStorageShelfType, out string mappedEquipmentId)
+        {
+            mappedEquipmentId = string.Empty;
+            if (string.IsNullOrEmpty(itemName))
+                return false;
+
+            if (string.Equals(itemName, "ba:itemname_hydroponicplanter", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedEquipmentId = "hydroponic_rack";
+                return true;
+            }
+            if (string.Equals(itemName, "ba:itemname_garden", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedEquipmentId = "orchard_planter";
+                return true;
+            }
+            if (string.Equals(itemName, "ba:itemname_conveyorbelt", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(itemName, "ba:itemname_conveyorbeltsplitter", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedEquipmentId = "conveyor_belt";
+                return true;
+            }
+            if (string.Equals(itemName, "ba:itemname_bottlingmachine", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedEquipmentId = "bottle_filler";
+                return true;
+            }
+            if (string.Equals(itemName, "ba:itemname_packagingmachine", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedEquipmentId = "packaging_machine";
+                return true;
+            }
+            if (string.Equals(itemName, "ba:itemname_foodcuttingmachine", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedEquipmentId = "butchery_station";
+                return true;
+            }
+            if (string.Equals(itemName, "ba:itemname_industrialblendingmachine", StringComparison.OrdinalIgnoreCase))
+            {
+                mappedEquipmentId = "juicer_machine";
+                return true;
+            }
+
+            if (IsColdStorageItemName(itemName))
+            {
+                mappedEquipmentId = "farm_cold_storage";
+                return true;
+            }
+
+            if (string.Equals(itemName, "ba:itemname_palletshelf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(itemName, "ba:itemname_storageshelf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(itemName, "ba:itemname_woodenproductcrate", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(itemName, "ba:itemname_fruitpallet", StringComparison.OrdinalIgnoreCase) ||
+                isStorageShelfType)
+            {
+                mappedEquipmentId = "farm_storage_rack";
+                return true;
+            }
+
+            return false;
+        }
 
         private static StationKind ParseStationKind(string? kind)
         {

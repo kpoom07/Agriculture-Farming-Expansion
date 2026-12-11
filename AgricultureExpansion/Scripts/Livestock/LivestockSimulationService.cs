@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using AgricultureExpansion.Integration;
 using AgricultureExpansion.Models;
+using AgricultureExpansion.Production;
 
 namespace AgricultureExpansion.Livestock
 {
@@ -100,7 +101,8 @@ namespace AgricultureExpansion.Livestock
             int currentHour,
             float growthSpeedMultiplier,
             float staffEfficiency,
-            bool requireStaff)
+            bool requireStaff,
+            bool requireConnectedLines = true)
         {
             if (!pen.IsEnabled)
             {
@@ -122,6 +124,15 @@ namespace AgricultureExpansion.Livestock
                 pen.WorkState = StationWorkState.Idle;
                 return 0;
             }
+
+            if (!ProductionLineService.ValidateLivestockPenConnections(pen, animal, requireConnectedLines, out var missingConn))
+            {
+                pen.WorkState = StationWorkState.MissingConnection;
+                pen.MissingConnectionsSummary = missingConn;
+                pen.StatusNote = $"ต้องวางต่อกับ: {missingConn}";
+                return 0;
+            }
+            pen.MissingConnectionsSummary = string.Empty;
 
             // Age progression
             pen.AnimalAgeDays += (1f / 24f) * Math.Max(0.25f, growthSpeedMultiplier);
@@ -186,9 +197,10 @@ namespace AgricultureExpansion.Livestock
             // Production timer
             float welfareFactor = ((pen.AnimalHealth / 100f) * 0.65f) + ((pen.PenCleanliness / 100f) * 0.35f);
             float milkingBonus = (animal.Category == "Dairy" && farm.MilkingMachineCount > 0) ? 1.20f : 1.0f;
+            float lineBonus = ProductionLineService.GetLineSpeedMultiplier(pen);
             float pestPenalty = pen.ActiveIssue != BiosecurityIssueType.None ? 0.60f : 1.0f;
 
-            pen.ProductionProgressHours += 1.0f * Math.Max(0.25f, growthSpeedMultiplier) * Math.Max(0.25f, welfareFactor) * milkingBonus * pestPenalty;
+            pen.ProductionProgressHours += 1.0f * Math.Max(0.25f, growthSpeedMultiplier) * Math.Max(0.25f, welfareFactor) * milkingBonus * lineBonus * pestPenalty;
 
             if (pen.ProductionProgressHours < animal.ProductionIntervalHours)
             {
@@ -225,11 +237,12 @@ namespace AgricultureExpansion.Livestock
             }
 
             int totalOut = Math.Max(1, (int)Math.Round(animal.OutputQuantity * pen.AnimalCount * Math.Max(0.4f, welfareFactor)));
-            int deposited = world.TryDepositPhysicalItemStock(farm.AddressKey, animal.OutputItemId, totalOut, 7.5f);
+            int deposited = ProductionLineService.DeliverOutputToLineOrStorage(
+                farm, pen, world, _config, animal.OutputItemId, totalOut, 7.5f);
             if (deposited <= 0)
             {
                 pen.WorkState = StationWorkState.StorageFull;
-                pen.StatusNote = "Storage racks full - cannot collect output";
+                pen.StatusNote = "Native storage shelves full - cannot collect output";
                 return 0;
             }
 

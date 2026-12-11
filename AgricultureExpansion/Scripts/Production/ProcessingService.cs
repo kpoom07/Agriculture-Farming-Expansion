@@ -43,7 +43,7 @@ namespace AgricultureExpansion.Production
                 return false;
             }
 
-            if (!string.Equals(recipe.MachineId, machine.EquipmentId, StringComparison.OrdinalIgnoreCase))
+            if (!ProductionLineService.IsRecipeCompatibleWithMachine(recipe, machine.EquipmentId))
             {
                 error = $"Recipe '{recipe.DisplayName}' requires '{recipe.MachineId}', not '{machine.EquipmentId}'.";
                 return false;
@@ -65,7 +65,8 @@ namespace AgricultureExpansion.Production
             FarmStationState machine,
             IFarmWorldAdapter world,
             float staffEfficiency,
-            bool requireStaff)
+            bool requireStaff,
+            bool requireConnectedLines = true)
         {
             if (!machine.IsEnabled)
             {
@@ -95,6 +96,15 @@ namespace AgricultureExpansion.Production
                 return 0;
             }
 
+            if (!ProductionLineService.ValidateProcessingMachineConnections(machine, recipe, requireConnectedLines, out var missingConn))
+            {
+                machine.WorkState = StationWorkState.MissingConnection;
+                machine.MissingConnectionsSummary = missingConn;
+                machine.StatusNote = $"ต้องวางต่อกับ: {missingConn}";
+                return 0;
+            }
+            machine.MissingConnectionsSummary = string.Empty;
+
             // Compost tumbler can ferment passively once loaded, other machines require on-shift operator
             bool isCompost = string.Equals(machine.EquipmentId, "compost_bin", StringComparison.OrdinalIgnoreCase);
 
@@ -107,7 +117,7 @@ namespace AgricultureExpansion.Production
                     return 0;
                 }
 
-                if (!world.TryConsumeAllPhysicalInputsAtomic(farm.AddressKey, recipe.Inputs))
+                if (!ProductionLineService.TryConsumeRecipeInputsWithInlineBufferAtomic(farm, machine, recipe, world))
                 {
                     machine.WorkState = StationWorkState.WaitingForInputs;
                     machine.StatusNote = $"Missing ingredients for {recipe.DisplayName}";
@@ -126,30 +136,37 @@ namespace AgricultureExpansion.Production
             }
 
             var eqDef = _config.GetEquipment(machine.EquipmentId);
-            float speed = (eqDef?.SpeedMultiplier ?? 1f) * (isCompost ? 1f : (requireStaff ? Math.Max(0.4f, staffEfficiency) : 1f));
+            float lineSpeed = ProductionLineService.GetLineSpeedMultiplier(machine);
+            float speed = (eqDef?.SpeedMultiplier ?? 1f) * lineSpeed * (isCompost ? 1f : (requireStaff ? Math.Max(0.4f, staffEfficiency) : 1f));
             machine.ProcessingProgressHours += speed;
             machine.Condition = Math.Max(0f, machine.Condition - _config.Balance.EquipmentDailyWearPerHour * 1.15f);
+
+            string lineTag = !string.IsNullOrEmpty(machine.LineId)
+                ? $" [{machine.LineId} {machine.LineStageIndex}/{machine.LineTotalStages}]"
+                : string.Empty;
 
             if (machine.ProcessingProgressHours < recipe.ProcessingHours)
             {
                 machine.WorkState = StationWorkState.Running;
                 int pct = (int)Math.Min(99, Math.Round((machine.ProcessingProgressHours / Math.Max(1f, recipe.ProcessingHours)) * 100f));
-                machine.StatusNote = $"Processing {recipe.DisplayName} ({pct}%)";
+                machine.StatusNote = $"Processing {recipe.DisplayName} ({pct}%){lineTag}";
                 return 0;
             }
 
-            // Deposit finished goods into physical storage racks
-            int deposited = world.TryDepositPhysicalItemStock(farm.AddressKey, recipe.OutputItemId, recipe.OutputQuantity, 12f);
+            // Deliver finished/intermediate goods to downstream inline machine buffer or Native Storage Shelves
+            int deposited = ProductionLineService.DeliverOutputToLineOrStorage(
+                farm, machine, world, _config, recipe.OutputItemId, recipe.OutputQuantity, 12f);
             if (deposited <= 0)
             {
                 machine.WorkState = StationWorkState.StorageFull;
-                machine.StatusNote = "Storage racks full - output blocked";
+                machine.StatusNote = "Native storage shelves full - output blocked";
                 return 0;
             }
 
             if (!string.IsNullOrWhiteSpace(recipe.ByproductItemId) && recipe.ByproductQuantity > 0)
             {
-                world.TryDepositPhysicalItemStock(farm.AddressKey, recipe.ByproductItemId, recipe.ByproductQuantity, 1.5f);
+                ProductionLineService.DeliverOutputToLineOrStorage(
+                    farm, machine, world, _config, recipe.ByproductItemId, recipe.ByproductQuantity, 1.5f);
             }
 
             farm.TodayKpi.TotalUnitsProcessed += deposited;
@@ -158,7 +175,7 @@ namespace AgricultureExpansion.Production
             machine.InputsReservedForCurrentBatch = false;
             machine.ProcessingProgressHours = 0f;
             machine.WorkState = StationWorkState.Running;
-            machine.StatusNote = $"Completed {deposited}x {recipe.DisplayName}";
+            machine.StatusNote = $"Completed {deposited}x {recipe.DisplayName}{lineTag}";
             return deposited;
         }
     }

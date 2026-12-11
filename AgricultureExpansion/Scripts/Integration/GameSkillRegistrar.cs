@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using AgricultureExpansion.Utilities;
 using BigAmbitions.Characters.Skills;
+using BigAmbitions.Items;
 using Buildings;
 using Helpers;
 
@@ -42,6 +43,7 @@ namespace AgricultureExpansion.Integration
 
         private readonly List<string> _registeredSkillIds = new();
         private readonly Dictionary<RecruitmentAgencySettings, string[]> _originalAgencySkills = new();
+        private readonly Dictionary<Item, string[]> _originalItemSuitableSkills = new();
         private bool _recruitmentPatched;
 
         public bool TryRegisterSkills(string? templateSkillName = null)
@@ -118,7 +120,38 @@ namespace AgricultureExpansion.Integration
                 if (count > 0)
                     ModLogger.Info($"Added farm skills to {count} Recruitment Agency(s).");
 
-                _recruitmentPatched = true;
+                // Also allow farm workers to be assigned to vanilla factory workstations if placed.
+                // Prepend farm skills before ba:skill_factoryworker so Farm business types match farm skills first.
+                int patchedStations = 0;
+                if (ItemsGetter.AllItems != null)
+                {
+                    foreach (var item in ItemsGetter.AllItems)
+                    {
+                        if (item == null || item.suitableSkills == null || item.suitableSkills.Length == 0)
+                            continue;
+                        if (item.itemName != null && item.itemName.StartsWith("agrifarm:", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        bool isFactoryStation = item.suitableSkills.Any(s =>
+                            string.Equals(s, "ba:skill_factoryworker", StringComparison.OrdinalIgnoreCase));
+                        if (!isFactoryStation)
+                            continue;
+
+                        if (!_originalItemSuitableSkills.ContainsKey(item))
+                            _originalItemSuitableSkills[item] = item.suitableSkills.ToArray();
+
+                        item.suitableSkills = skillIds
+                            .Concat(item.suitableSkills)
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToArray();
+                        patchedStations++;
+                    }
+
+                    if (patchedStations > 0)
+                        ModLogger.Info($"Added farm skills to {patchedStations} vanilla workstation(s).");
+                }
+
+                _recruitmentPatched = count > 0;
             }
             catch (Exception ex)
             {
@@ -134,6 +167,13 @@ namespace AgricultureExpansion.Integration
                     kv.Key.availableEmployeeSkills = kv.Value;
             }
             _originalAgencySkills.Clear();
+
+            foreach (var kv in _originalItemSuitableSkills)
+            {
+                if (kv.Key != null)
+                    kv.Key.suitableSkills = kv.Value;
+            }
+            _originalItemSuitableSkills.Clear();
             _recruitmentPatched = false;
 
             try

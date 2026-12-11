@@ -40,6 +40,28 @@ namespace AgricultureExpansion.Models
         public bool InputsReservedForCurrentBatch { get; set; }
         public float ProcessingProgressHours { get; set; }
 
+        // Modular Production Line connectivity & inline conveyor buffer
+        public string LineId { get; set; } = string.Empty;
+        public int LineStageIndex { get; set; }
+        public int LineTotalStages { get; set; }
+        public string UpstreamStationId { get; set; } = string.Empty;
+        public string DownstreamStationId { get; set; } = string.Empty;
+        public int ConnectedPipeSupportCount { get; set; }
+        public bool HasAdjacentOutputStorage { get; set; }
+        public string InlineBufferItemId { get; set; } = string.Empty;
+        public int InlineBufferCount { get; set; }
+
+        // Mandatory Production-Line Spatial Connection Flags
+        public bool SpatialTopologyEvaluated { get; set; }
+        public bool HasConnectedWaterSupply { get; set; }
+        public bool HasConnectedNutrientSupply { get; set; }
+        public bool HasConnectedFeedTrough { get; set; }
+        public bool HasConnectedWaterTrough { get; set; }
+        public bool HasConnectedMilkingStation { get; set; }
+        public bool HasConnectedButcheryStation { get; set; }
+        public bool HasConnectedUpstreamMachine { get; set; }
+        public string MissingConnectionsSummary { get; set; } = string.Empty;
+
         // Biosecurity per station
         public BiosecurityIssueType ActiveIssue { get; set; } = BiosecurityIssueType.None;
         public float IssueSeverity { get; set; }
@@ -64,6 +86,7 @@ namespace AgricultureExpansion.Models
         public float DailyEmployeeWageEstimate { get; set; }
         public int TotalUnitsHarvested { get; set; }
         public int TotalUnitsProcessed { get; set; }
+        public int TotalUnitsDispatched { get; set; }
         public int TotalWasteGenerated { get; set; }
         public int SpoiledUnits { get; set; }
         public float EquipmentUtilizationPct { get; set; }
@@ -97,11 +120,30 @@ namespace AgricultureExpansion.Models
         public int VentilationCount { get; set; }
         public int StorageRackCount { get; set; }
         public int ColdStorageCount { get; set; }
+        public int ConveyorCount { get; set; }
+        public int LoadingStationCount { get; set; }
+        public int ActiveProductionLineCount { get; set; }
 
         // Staff snapshot
         public int AssignedStaffCount { get; set; }
         public int ActiveOnShiftStaffCount { get; set; }
+        public float AssignedStaffStationCapacity { get; set; }
+        public float ActiveStaffStationCapacity { get; set; }
         public float DailyStaffWageEstimate { get; set; }
+
+        // Farm-to-Warehouse Vehicle Logistics & Auto-Dispatch
+        public string DestinationWarehouseAddressKey { get; set; } = string.Empty;
+        public string DestinationWarehouseName { get; set; } = string.Empty;
+        public bool AutoDispatchToWarehouse { get; set; }
+        public FarmDispatchMode DispatchMode { get; set; } = FarmDispatchMode.AllOutputs;
+        public int AssignedVehicleCount { get; set; }
+        public int TotalVehicleCargoBoxes { get; set; }
+        public int ActiveVehicleCargoBoxesPerTrip { get; set; }
+        public int AssignedDriverCount { get; set; }
+        public int ActiveDriverCount { get; set; }
+        public int TodayUnitsDispatched { get; set; }
+        public float TodayExportRevenue { get; set; }
+        public string LastDispatchSummary { get; set; } = string.Empty;
 
         // Placed physical stations bound 1:1 to real ItemInstance IDs
         public List<FarmStationState> Stations { get; set; } = new();
@@ -118,6 +160,7 @@ namespace AgricultureExpansion.Models
         public List<FarmFacilityData> Farms { get; set; } = new();
 
         // Section 23: Dynamic AI Farming Competitors & Shared Market
+        public int LastCompetitorEntryDay { get; set; } = -1;
         public List<CompetitorCompanyData> Competitors { get; set; } = new();
         public List<ProductMarketSnapshot> MarketSnapshots { get; set; } = new();
         public List<MarketNewsEvent> MarketNews { get; set; } = new();

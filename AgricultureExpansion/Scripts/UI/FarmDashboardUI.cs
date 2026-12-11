@@ -1,17 +1,19 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using AgricultureExpansion.Biosecurity;
 using AgricultureExpansion.Core;
 using AgricultureExpansion.Farming;
+using AgricultureExpansion.Integration;
 using AgricultureExpansion.Models;
+using AgricultureExpansion.Production;
+using AgricultureExpansion.UI.RloClone;
 using AgricultureExpansion.Utilities;
 using Localizor;
-using TMPro;
 using UI.Smartphone;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
 
 namespace AgricultureExpansion.UI
 {
@@ -27,69 +29,88 @@ namespace AgricultureExpansion.UI
     }
 
     /// <summary>
-    /// Farm Manager App styled identically to Real Life Overhaul's Company (บริษัท) app inside
-    /// Big Ambitions' native FullMenu.appsContainer: transparent glass backdrop, white scrollable
-    /// left inspector card with top accent bar & orange/blue action buttons, right folder tabs,
-    /// crisp white table header, and spaced rounded dark-slate rows.
-    /// Strictly enforces Physical Factory Farming: zero instant-produce or free-money buttons.
+    /// Farm Manager App built directly on Real Life Overhaul's exact Company (บริษัท) UI architecture:
+    /// clones Big Ambitions' native MyEmployees via RloAppShell + RloInfoBox + RloDataTable + RloPhoneApp.
+    /// Appears natively on both the HUD BizPhone and FullMenu's Top App Bar (Topbar/AppButtons).
     /// </summary>
     public sealed class FarmDashboardUI : MonoBehaviour
     {
-        // RLO Company Exact Color Palette
-        private static readonly Color BgFallbackFull = new(0.243f, 0.290f, 0.341f, 0.96f);
-        private static readonly Color BgTopFallback = new(0.275f, 0.365f, 0.455f, 1f);
-        private static readonly Color BgLeftCard = new(0.985f, 0.988f, 0.992f, 1f);
-        private static readonly Color BgLeftSection = new(0.945f, 0.955f, 0.965f, 1f);
-        private static readonly Color AccentNavy = new(0.145f, 0.265f, 0.445f, 1f);
-        private static readonly Color BtnOrange = new(0.965f, 0.625f, 0.320f, 1f);
-        private static readonly Color BtnBlue = new(0.145f, 0.485f, 0.905f, 1f);
-        private static readonly Color BtnGreen = new(0.115f, 0.565f, 0.325f, 1f);
-        private static readonly Color BtnRed = new(0.885f, 0.285f, 0.305f, 1f);
-        private static readonly Color BgTabActive = new(0.970f, 0.976f, 0.982f, 1f);
-        private static readonly Color BgTabInactive = new(0.680f, 0.715f, 0.750f, 0.88f);
-        private static readonly Color BgTableHeader = new(0.970f, 0.976f, 0.982f, 1f);
-        private static readonly Color BgRowEven = new(0.275f, 0.318f, 0.362f, 0.95f);
-        private static readonly Color BgRowOdd = new(0.305f, 0.349f, 0.394f, 0.95f);
-        private static readonly Color BgRowSelected = new(0.765f, 0.796f, 0.824f, 0.98f);
-        private static readonly Color TextDark = new(0.135f, 0.165f, 0.205f, 1f);
-        private static readonly Color TextDarkMuted = new(0.365f, 0.415f, 0.470f, 1f);
-        private static readonly Color DividerLight = new(0.850f, 0.875f, 0.900f, 1f);
+        public const string AppId = "AgriFarmApp";
+
+        private static readonly string[] TabLabels =
+        {
+            "ภาพรวม", "พืชและสวน", "ปศุสัตว์", "แปรรูป", "ชีวภาพ", "พนักงาน/คลัง", "ตลาด/คู่แข่ง"
+        };
+
+        private static readonly RloTableSpec OverviewSpec = new RloTableSpec("Farm", "Overview")
+            .Column("ธุรกิจฟาร์ม", 500f, RloTableSort.Text, flexible: true)
+            .Column("ประเภท", 320f, RloTableSort.Text)
+            .Column("ย่าน", 280f, RloTableSort.Text)
+            .Column("อุปกรณ์/พนักงาน", 260f, RloTableSort.Number)
+            .Column("ผลผลิตวันนี้", 260f, RloTableSort.Money, sums: true, right: true)
+            .Column("สถานะ", 240f, RloTableSort.Text, right: true)
+            .Empty("คุณยังไม่มีธุรกิจฟาร์มที่เปิดดำเนินการ — เช่าโกดังแล้วเปิดกิจการฟาร์มเพื่อเริ่มต้น");
+
+        private static readonly RloTableSpec CropsSpec = new RloTableSpec("Farm", "Crops")
+            .Column("สถานีปลูก", 420f, RloTableSort.Text)
+            .Column("ชนิดพืช", 300f, RloTableSort.Text)
+            .Column("คุณภาพ", 200f, RloTableSort.Text)
+            .Column("สภาพ", 180f, RloTableSort.Number, right: true)
+            .Column("สถานะการทำงาน", 480f, RloTableSort.Text, flexible: true)
+            .Empty("ยังไม่มีชั้นปลูกไฮโดรโปนิกส์หรือกระบะสวนผลไม้วางในฟาร์มนี้");
+
+        private static readonly RloTableSpec LivestockSpec = new RloTableSpec("Farm", "Livestock")
+            .Column("คอกสัตว์", 400f, RloTableSort.Text)
+            .Column("สัตว์ในคอก", 320f, RloTableSort.Text)
+            .Column("สุขภาพ", 200f, RloTableSort.Number, right: true)
+            .Column("ความสะอาด", 220f, RloTableSort.Number, right: true)
+            .Column("สถานะ", 460f, RloTableSort.Text, flexible: true)
+            .Empty("ยังไม่มีคอกสัตว์วางในฟาร์มนี้");
+
+        private static readonly RloTableSpec ProcessingSpec = new RloTableSpec("Farm", "Processing")
+            .Column("เครื่องจักรแปรรูป", 440f, RloTableSort.Text)
+            .Column("สูตรผลิต", 340f, RloTableSort.Text)
+            .Column("สภาพ", 180f, RloTableSort.Number, right: true)
+            .Column("สถานะการผลิต", 520f, RloTableSort.Text, flexible: true)
+            .Empty("ยังไม่มีเครื่องจักรแปรรูปหรือถังหมักปุ๋ยวางในฟาร์มนี้");
+
+        private static readonly RloTableSpec BiosecuritySpec = new RloTableSpec("Farm", "Biosecurity")
+            .Column("สถานีที่พบปัญหา", 440f, RloTableSort.Text)
+            .Column("ชนิดศัตรูพืช / โรค", 360f, RloTableSort.Text)
+            .Column("ความรุนแรง", 220f, RloTableSort.Number, right: true)
+            .Column("การแก้ไข", 500f, RloTableSort.None, flexible: true)
+            .Empty("ไม่พบปัญหาโรคพืช แมลงศัตรูพืช หรือโรคสัตว์ในขณะนี้");
+
+        private static readonly RloTableSpec StaffStockSpec = new RloTableSpec("Farm", "StaffAndStock")
+            .Column("รายการ (พนักงาน / คลังจริง)", 760f, RloTableSort.Text, flexible: true)
+            .Column("รายละเอียด / จำนวนคงเหลือ", 640f, RloTableSort.None, right: true)
+            .Empty("ยังไม่มีธุรกิจฟาร์ม");
+
+        private static readonly RloTableSpec MarketSpec = new RloTableSpec("Farm", "Market")
+            .Column("บริษัทคู่แข่ง [Simulated]", 580f, RloTableSort.Text, flexible: true)
+            .Column("ราคาตลาด", 240f, RloTableSort.Money, right: true)
+            .Column("ส่วนแบ่งตลาด", 240f, RloTableSort.Number, right: true)
+            .Column("สถานะ / ข้อมูลตลาด", 500f, RloTableSort.Text, right: true)
+            .Empty("ยังไม่มีข้อมูลคู่แข่งในตลาด");
 
         private FarmSimulationCoordinator? _coordinator;
         private FarmSaveManager? _saveManager;
 
-        private Canvas? _fallbackCanvas;
-        private FullMenu? _hostFullMenu;
-        private bool _mountedInFullMenu;
-        private GameObject? _rootPanel;
-        private GameObject? _fallbackTopBar;
-        private TMP_Text? _subHeaderText;
-        private RectTransform? _leftScrollContent;
-        private RectTransform? _leftFooterButtons;
-        private RectTransform? _tabStripContainer;
-        private RectTransform? _tableHeaderContainer;
-        private RectTransform? _tableContentContainer;
-        private GameObject? _bannerGo;
-        private Image? _bannerBg;
-        private TMP_Text? _bannerText;
-
-        private SmartphoneAppButton? _phoneAppButton;
-        private GameObject? _phoneAppButtonGo;
-        private TMP_Text? _phoneAppButtonLabel;
-        private FullMenuAppButton? _fullMenuAppButton;
-        private GameObject? _fullMenuButtonGo;
-        private TMP_Text? _fullMenuButtonLabel;
-        private float _nextPhoneAttachAttemptTime;
-        private int _phoneAttachAttempts;
+        private RloPhoneApp? _phoneApp;
+        private RloAppShell? _shell;
+        private RloDataTable? _table;
+        private readonly List<RloTableRow> _rows = new(64);
+        private readonly List<RloTableRow> _pool = new(64);
 
         private FarmDashboardTab _activeTab = FarmDashboardTab.Overview;
         private int _selectedFarmIndex;
         private string? _selectedStationId;
-        private bool _isOpen;
-        private string _bannerMessage = string.Empty;
-        private bool _bannerIsError;
+        private string _statusMessage = string.Empty;
+        private bool _statusIsError;
+        private float _nextInstallCheck;
+        private bool _writing;
 
-        public bool IsOpen => _isOpen;
+        public bool IsOpen => _phoneApp != null && _phoneApp.Showing;
 
         public static FarmDashboardUI Create(FarmSimulationCoordinator coordinator, FarmSaveManager saveManager)
         {
@@ -106,860 +127,1387 @@ namespace AgricultureExpansion.UI
             _saveManager = saveManager;
             LocalizorManager.OnLanguageChanged += HandleLanguageChanged;
 
-            BuildRLOCompanyShell();
-            SetWindowVisible(false);
+            string lbl = ModLoc.Get("agrifarm.ui.button");
+            var icon = FarmIconGenerator.GetOrCreateFarmSprite();
+            _phoneApp = new RloPhoneApp(AppId, lbl, icon, BuildPanel, OnOpened, OnClosed);
         }
 
         private void OnDestroy()
         {
             LocalizorManager.OnLanguageChanged -= HandleLanguageChanged;
-            if (_phoneAppButtonGo != null) { Destroy(_phoneAppButtonGo); _phoneAppButtonGo = null; _phoneAppButton = null; }
-            if (_fullMenuButtonGo != null) { Destroy(_fullMenuButtonGo); _fullMenuButtonGo = null; _fullMenuAppButton = null; }
-            if (_mountedInFullMenu && _rootPanel != null) { Destroy(_rootPanel); _rootPanel = null; }
+            _phoneApp?.Remove();
+            _phoneApp = null;
         }
 
         private void HandleLanguageChanged()
         {
-            string lbl = ModLoc.Get("agrifarm.ui.button");
-            if (_phoneAppButtonLabel != null) _phoneAppButtonLabel.text = lbl;
-            if (_fullMenuButtonLabel != null) _fullMenuButtonLabel.text = lbl;
-            RefreshView();
+            _phoneApp?.SetTitle(ModLoc.Get("agrifarm.ui.button"));
+            if (IsOpen) RefreshView();
         }
 
         private void Update()
         {
             try
             {
-                if ((_phoneAppButtonGo == null || _fullMenuButtonGo == null || !_mountedInFullMenu) && _phoneAttachAttempts < 20 && Time.unscaledTime >= _nextPhoneAttachAttemptTime)
+                if (_phoneApp != null && !_phoneApp.Installed && Time.unscaledTime >= _nextInstallCheck)
                 {
-                    _phoneAttachAttempts++;
-                    float delay = Mathf.Min(8.0f, 1.0f * (1 << Math.Min(_phoneAttachAttempts - 1, 3)));
-                    _nextPhoneAttachAttemptTime = Time.unscaledTime + delay;
-                    TryAttachButtonsAndMount();
-                }
-
-                if (_mountedInFullMenu && _isOpen && _hostFullMenu != null && _hostFullMenu.appsContainer != null)
-                {
-                    if (!FullMenu.IsOpen || (_rootPanel != null && !_rootPanel.activeSelf))
-                    {
-                        _isOpen = false;
-                        try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
-                    }
-                    else
-                    {
-                        for (int i = 0; i < _hostFullMenu.appsContainer.childCount; i++)
-                        {
-                            var ch = _hostFullMenu.appsContainer.GetChild(i).gameObject;
-                            if (ch != _rootPanel && ch.activeSelf)
-                            {
-                                _rootPanel?.SetActive(false);
-                                _isOpen = false;
-                                try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
-                                break;
-                            }
-                        }
-                    }
+                    _nextInstallCheck = Time.unscaledTime + 1.5f;
+                    if (_phoneApp.TryInstall())
+                        UpdatePhoneBadge();
                 }
 
                 var kb = Keyboard.current;
-                if (kb == null) return;
-
-                if (kb.f9Key.wasPressedThisFrame)
+                if (kb != null && kb.f9Key.wasPressedThisFrame)
                 {
                     if (!GameManager.ShouldBlockKeyboardShortcuts() && !GameManager.HasInputSelected())
                         ToggleWindow();
                 }
-                else if (_isOpen && !_mountedInFullMenu && kb.escapeKey.wasPressedThisFrame && !GameManager.HasInputSelected())
-                {
-                    SetWindowVisible(false);
-                }
             }
             catch { }
         }
 
-        private void TryAttachButtonsAndMount()
+        private GameObject? BuildPanel(FullMenu menu, Transform dormant)
         {
-            string lbl = ModLoc.Get("agrifarm.ui.button");
-            var sprite = FarmIconGenerator.GetOrCreateFarmSprite();
+            _shell = RloAppShell.Make(menu, dormant, AppId, RloLookRules.CompanyAccent);
+            _table = RloDataTable.On(_shell, "Farm");
+            if (_shell == null || _table == null || !_shell.SetTabCount(TabLabels.Length) || !_shell.SetColumns(OverviewSpec))
+                return null;
 
-            if (_phoneAppButtonGo == null &&
-                BizPhoneButtonHelper.TryAttachHudPhoneButton("AGRI_SmartphoneAppButton", lbl, sprite, ToggleWindow,
-                    out _phoneAppButtonGo, out _phoneAppButton, out _phoneAppButtonLabel))
+            _table.Money = amount => $"${amount:N0}";
+            _table.SelectionLost = () =>
             {
-                UpdatePhoneBadge();
-            }
+                _selectedStationId = null;
+                RefreshView();
+            };
+            _table.onRowSelected.AddListener(row => RloUiClone.Safe(() => OnRowClicked(row)));
 
-            if (_fullMenuButtonGo == null)
+            for (int i = 0; i < TabLabels.Length; i++)
             {
-                BizPhoneButtonHelper.TryAttachFullMenuTopBarButton("AGRI_FullMenuAppButton", lbl, sprite,
-                    () => SetWindowVisible(true), out _fullMenuButtonGo, out _fullMenuAppButton, out _fullMenuButtonLabel,
-                    closeFullMenuOnClick: false);
-            }
-
-            if (!_mountedInFullMenu && _rootPanel != null)
-            {
-                try
+                int tabIdx = i;
+                RloUiClone.Words(_shell.TabLabels[i], TabLabels[i]);
+                RloUiClone.Rewire(_shell.Tabs[i], () =>
                 {
-                    var fullMenu = UnityEngine.Object.FindObjectOfType<FullMenu>(true);
-                    if (fullMenu == null || fullMenu.appsContainer == null) return;
-
-                    _hostFullMenu = fullMenu;
-                    _rootPanel.transform.SetParent(fullMenu.appsContainer, false);
-                    BizPhoneButtonHelper.FitPanelToFullMenuContainer(_rootPanel.GetComponent<RectTransform>(), fullMenu.appsContainer);
-
-                    var bg = _rootPanel.GetComponent<Image>();
-                    if (bg != null) bg.color = new Color(0f, 0f, 0f, 0f);
-                    if (_fallbackTopBar != null) _fallbackTopBar.SetActive(false);
-                    if (_fallbackCanvas != null) _fallbackCanvas.enabled = false;
-
-                    _rootPanel.SetActive(false);
-                    _mountedInFullMenu = true;
-                    ModLogger.Info("Mounted FarmDashboardUI (RLO Company style) inside FullMenu.appsContainer!");
-                }
-                catch (Exception ex)
-                {
-                    ModLogger.Warn($"Could not mount FarmDashboardUI inside FullMenu: {ex.Message}");
-                }
+                    _activeTab = (FarmDashboardTab)tabIdx;
+                    _selectedStationId = null;
+                    _statusMessage = string.Empty;
+                    RefreshView();
+                });
             }
+            return _shell.Root;
+        }
+
+        private void OnOpened()
+        {
+            if (_coordinator != null && _saveManager != null)
+                _coordinator.SyncWithNativeWorld(_saveManager.CurrentData, TimeHelper.CurrentDay, Plugin.AgriModSettings.RequireConnectedProductionLines);
+            RefreshView();
+        }
+
+        private void OnClosed()
+        {
+            _statusMessage = string.Empty;
         }
 
         private void UpdatePhoneBadge()
         {
-            if (_phoneAppButton == null || _saveManager == null) return;
-            try
-            {
-                int alerts = _saveManager.CurrentData.Farms.Sum(f => f.Alerts.Count);
-                _phoneAppButton.UpdateBadgeCount(alerts);
-            }
-            catch { }
+            if (_phoneApp == null || _saveManager == null) return;
+            int alerts = _saveManager.CurrentData.Farms.Sum(f => f.Alerts.Count);
+            _phoneApp.SetBadge(alerts);
         }
 
-        public void ToggleWindow() => SetWindowVisible(!_isOpen);
+        public void ToggleWindow()
+        {
+            if (_phoneApp == null) return;
+            if (IsOpen) _phoneApp.Close();
+            else _phoneApp.Open();
+        }
 
         public void OpenToTab(FarmDashboardTab tab)
         {
             _activeTab = tab;
             _selectedStationId = null;
-            _bannerMessage = string.Empty;
-            SetWindowVisible(true);
+            _statusMessage = string.Empty;
+            _phoneApp?.Open();
             RefreshView();
         }
 
         public void SetWindowVisible(bool visible)
         {
-            _isOpen = visible;
+            if (_phoneApp == null) return;
+            if (visible) _phoneApp.Open();
+            else _phoneApp.Close();
+        }
 
-            if (_mountedInFullMenu && _hostFullMenu != null && _hostFullMenu.appsContainer != null && _rootPanel != null)
+        private void OnRowClicked(RloTableRow? row)
+        {
+            if (row == null || !row.Pick)
             {
-                if (visible)
+                _table?.ClearSelection();
+                return;
+            }
+            if (row.Id.StartsWith("farm:", StringComparison.Ordinal))
+            {
+                _selectedFarmIndex = row.Index;
+                _selectedStationId = null;
+                RefreshView();
+            }
+            else if (row.Id.StartsWith("st:", StringComparison.Ordinal))
+            {
+                _selectedStationId = row.Id.Substring(3);
+                RefreshView();
+            }
+            else if (row.Id.StartsWith("wh:", StringComparison.Ordinal))
+            {
+                var save = _saveManager?.CurrentData;
+                if (save != null && _selectedFarmIndex < save.Farms.Count && _coordinator != null)
                 {
-                    try
+                    var farm = save.Farms[_selectedFarmIndex];
+                    string whAddr = row.Id.Substring(3);
+                    if (FarmWarehouseDispatchService.IsImporterExportDestination(whAddr))
                     {
-                        if (!FullMenu.IsOpen) _hostFullMenu.Toggle(true);
-                        for (int i = 0; i < _hostFullMenu.appsContainer.childCount; i++)
-                        {
-                            var ch = _hostFullMenu.appsContainer.GetChild(i).gameObject;
-                            if (ch != _rootPanel && ch.activeSelf) ch.SetActive(false);
-                        }
-                        _rootPanel.SetActive(true);
-                        BizPhoneButtonHelper.FitPanelToFullMenuContainer(_rootPanel.GetComponent<RectTransform>(), _hostFullMenu.appsContainer);
-                        if (_hostFullMenu.appNameLabel != null)
-                        {
-                            var tmp = _hostFullMenu.appNameLabel.GetComponent<TMP_Text>();
-                            if (tmp != null) tmp.text = ModLoc.Get("agrifarm.ui.title");
-                        }
-                        var allFmBtns = _hostFullMenu.GetComponentsInChildren<FullMenuAppButton>(false);
-                        for (int i = 0; i < allFmBtns.Length; i++) allFmBtns[i]?.HideSelectedIcon();
-                        _fullMenuAppButton?.ShowSelectedIcon();
+                        farm.DestinationWarehouseAddressKey = FarmWarehouseDispatchService.ImporterExportAddressKey;
+                        farm.DestinationWarehouseName = FarmWarehouseDispatchService.ImporterExportDisplayName;
+                        farm.AutoDispatchToWarehouse = true;
+                        _coordinator.Dispatch.SyncLogisticsSnapshot(farm, _coordinator.World, Plugin.AgriModSettings.RequireStaffForFarmWork);
+                        SetBanner($"ตั้งค่าส่งขายอัตโนมัติจาก {farm.BusinessName} -> {FarmWarehouseDispatchService.ImporterExportDisplayName}");
+                        _saveManager!.SaveToCurrentGame();
+                        RefreshView();
                     }
-                    catch { }
+                    else
+                    {
+                        var wh = _coordinator.World.GetPlayerDestinationWarehouses()
+                            .FirstOrDefault(w => string.Equals(w.AddressKey, whAddr, StringComparison.OrdinalIgnoreCase));
+                        if (wh != null)
+                        {
+                            farm.DestinationWarehouseAddressKey = wh.AddressKey;
+                            farm.DestinationWarehouseName = wh.BusinessName;
+                            farm.AutoDispatchToWarehouse = true;
+                            _coordinator.Dispatch.SyncLogisticsSnapshot(farm, _coordinator.World, Plugin.AgriModSettings.RequireStaffForFarmWork);
+                            SetBanner($"ตั้งค่าส่งผลผลิตอัตโนมัติจาก {farm.BusinessName} -> โกดัง {wh.BusinessName}");
+                            _saveManager!.SaveToCurrentGame();
+                            RefreshView();
+                        }
+                    }
                 }
-                else
-                {
-                    _rootPanel.SetActive(false);
-                    try { _fullMenuAppButton?.HideSelectedIcon(); } catch { }
-                }
+            }
+        }
+
+        private void SetBanner(string message, bool isError = false)
+        {
+            _statusMessage = message;
+            _statusIsError = isError;
+        }
+
+        private RloTableRow NewRow(string id, bool pick = true)
+        {
+            RloTableRow row;
+            if (_pool.Count > 0)
+            {
+                row = _pool[_pool.Count - 1];
+                _pool.RemoveAt(_pool.Count - 1);
             }
             else
             {
-                if (_fallbackCanvas != null && _fallbackCanvas.enabled != visible) _fallbackCanvas.enabled = visible;
-                if (_rootPanel != null) _rootPanel.SetActive(visible);
+                row = new RloTableRow();
             }
-
-            if (visible && _coordinator != null && _saveManager != null)
-            {
-                _coordinator.SyncWithNativeWorld(_saveManager.CurrentData, TimeHelper.CurrentDay);
-                RefreshView();
-            }
-        }
-
-        private void ShowBanner(string message, bool isError = false)
-        {
-            _bannerMessage = message;
-            _bannerIsError = isError;
-            UpdateBannerVisual();
-        }
-
-        private void UpdateBannerVisual()
-        {
-            if (_bannerGo == null || _bannerText == null || _bannerBg == null) return;
-            bool show = !string.IsNullOrWhiteSpace(_bannerMessage);
-            _bannerGo.SetActive(show);
-            if (!show) return;
-            _bannerText.text = _bannerMessage;
-            _bannerBg.color = _bannerIsError ? BtnRed : BtnGreen;
-        }
-
-        // ---------------- BUILD RLO COMPANY EXACT SHELL ----------------
-        private void BuildRLOCompanyShell()
-        {
-            _fallbackCanvas = gameObject.AddComponent<Canvas>();
-            _fallbackCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _fallbackCanvas.sortingOrder = 505;
-
-            var scaler = gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-
-            gameObject.AddComponent<GraphicRaycaster>();
-
-            _rootPanel = FarmUiFactory.CreatePanel("AgriFarm_FullScreen", transform, BgFallbackFull);
-            FarmUiFactory.StretchFull(_rootPanel.GetComponent<RectTransform>());
-
-            var rootVlg = _rootPanel.AddComponent<VerticalLayoutGroup>();
-            rootVlg.spacing = 0f;
-            rootVlg.childControlWidth = true;
-            rootVlg.childControlHeight = true;
-            rootVlg.childForceExpandWidth = true;
-            rootVlg.childForceExpandHeight = false;
-
-            // Fallback top bar (hidden automatically when mounted inside FullMenu!)
-            _fallbackTopBar = FarmUiFactory.CreatePanel("FallbackTopBar", _rootPanel.transform, BgTopFallback);
-            var topLe = _fallbackTopBar.AddComponent<LayoutElement>();
-            topLe.preferredHeight = 72f; topLe.minHeight = 72f; topLe.flexibleHeight = 0f;
-            var topHlg = _fallbackTopBar.AddComponent<HorizontalLayoutGroup>();
-            topHlg.padding = new RectOffset(36, 36, 0, 0); topHlg.spacing = 14f;
-            topHlg.childControlWidth = true; topHlg.childControlHeight = true;
-            topHlg.childForceExpandWidth = false; topHlg.childForceExpandHeight = false;
-            topHlg.childAlignment = TextAnchor.MiddleLeft;
-            FarmUiFactory.CreateIcon(_fallbackTopBar.transform, FarmIconGenerator.GetOrCreateFarmSprite(), Color.white, 38f);
-            FarmUiFactory.CreateText(_fallbackTopBar.transform, ModLoc.Get("agrifarm.ui.title"), 26, FontStyle.Bold, Color.white, flexibleWidth: 1f, preferredHeight: 40f);
-            FarmUiFactory.CreateButton(_fallbackTopBar.transform, "✕ ปิด [ESC]", BtnRed, () => SetWindowVisible(false), preferredWidth: 118f, preferredHeight: 36f, fontSize: 13);
-
-            // Body Wrapper
-            var bodyWrap = new GameObject("BodyWrap");
-            bodyWrap.transform.SetParent(_rootPanel.transform, false);
-            var bwLe = bodyWrap.AddComponent<LayoutElement>();
-            bwLe.flexibleWidth = 1f; bwLe.flexibleHeight = 1f;
-            var bwVlg = bodyWrap.AddComponent<VerticalLayoutGroup>();
-            bwVlg.padding = new RectOffset(36, 36, 18, 18);
-            bwVlg.spacing = 14f;
-            bwVlg.childControlWidth = true; bwVlg.childControlHeight = true;
-            bwVlg.childForceExpandWidth = true; bwVlg.childForceExpandHeight = false;
-
-            // Sub-header line ("ฟาร์ม: 0 | แจ้งเตือน: 0") — exact match to RLO Company!
-            var subRow = FarmUiFactory.CreateHorizontalRow(bodyWrap.transform, "SubHeaderRow", 12f, 38f);
-            _subHeaderText = FarmUiFactory.CreateText(subRow.transform, "", 20, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft, flexibleWidth: 1f, preferredHeight: 34f);
-
-            // 2-Column Split (Left White Company Card 430px + Right Folder Tabs & Table)
-            var split = new GameObject("TwoColumnSplit");
-            split.transform.SetParent(bodyWrap.transform, false);
-            var spLe = split.AddComponent<LayoutElement>();
-            spLe.flexibleWidth = 1f; spLe.flexibleHeight = 1f;
-            var spHlg = split.AddComponent<HorizontalLayoutGroup>();
-            spHlg.spacing = 24f;
-            spHlg.childControlWidth = true; spHlg.childControlHeight = true;
-            spHlg.childForceExpandWidth = false; spHlg.childForceExpandHeight = true;
-
-            // LEFT WHITE COMPANY CARD (Exact RLO Company style!)
-            var leftCard = FarmUiFactory.CreateRoundedPanel("LeftCompanyCard", split.transform, BgLeftCard, new Color(0.84f, 0.87f, 0.90f), radius: 10);
-            var lcLe = leftCard.AddComponent<LayoutElement>();
-            lcLe.preferredWidth = 430f; lcLe.minWidth = 430f; lcLe.flexibleWidth = 0f; lcLe.flexibleHeight = 1f;
-            var lcVlg = leftCard.AddComponent<VerticalLayoutGroup>();
-            lcVlg.padding = new RectOffset(20, 20, 18, 16); lcVlg.spacing = 10f;
-            lcVlg.childControlWidth = true; lcVlg.childControlHeight = true;
-            lcVlg.childForceExpandWidth = true; lcVlg.childForceExpandHeight = false;
-
-            var (_, leftScrollContent) = FarmUiFactory.CreateScrollView(leftCard.transform, padding: 2);
-            var lsvlg = leftScrollContent.GetComponent<VerticalLayoutGroup>();
-            if (lsvlg != null) lsvlg.spacing = 10f;
-            _leftScrollContent = leftScrollContent;
-
-            var footerWrap = new GameObject("LeftFooterActions");
-            footerWrap.transform.SetParent(leftCard.transform, false);
-            var fwLe = footerWrap.AddComponent<LayoutElement>();
-            fwLe.flexibleWidth = 1f; fwLe.flexibleHeight = 0f;
-            var fwVlg = footerWrap.AddComponent<VerticalLayoutGroup>();
-            fwVlg.spacing = 8f;
-            fwVlg.childControlWidth = true; fwVlg.childControlHeight = true;
-            fwVlg.childForceExpandWidth = true; fwVlg.childForceExpandHeight = false;
-            _leftFooterButtons = footerWrap.GetComponent<RectTransform>();
-
-            // RIGHT TABLE WORKSPACE
-            var rightCol = new GameObject("RightTableColumn");
-            rightCol.transform.SetParent(split.transform, false);
-            var rcLe = rightCol.AddComponent<LayoutElement>();
-            rcLe.flexibleWidth = 1f; rcLe.flexibleHeight = 1f;
-            var rcVlg = rightCol.AddComponent<VerticalLayoutGroup>();
-            rcVlg.spacing = 0f;
-            rcVlg.childControlWidth = true; rcVlg.childControlHeight = true;
-            rcVlg.childForceExpandWidth = true; rcVlg.childForceExpandHeight = false;
-
-            var tabStrip = FarmUiFactory.CreateHorizontalRow(rightCol.transform, "FolderTabStrip", 4f, 40f);
-            _tabStripContainer = tabStrip.GetComponent<RectTransform>();
-
-            _bannerGo = FarmUiFactory.CreatePanel("FeedbackBanner", rightCol.transform, BtnGreen);
-            var banLe = _bannerGo.AddComponent<LayoutElement>();
-            banLe.preferredHeight = 32f; banLe.minHeight = 32f; banLe.flexibleHeight = 0f;
-            _bannerBg = _bannerGo.GetComponent<Image>();
-            _bannerText = FarmUiFactory.CreateText(_bannerGo.transform, "", 13, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter);
-            FarmUiFactory.StretchFull(_bannerText.rectTransform);
-            _bannerGo.SetActive(false);
-
-            var headerBar = FarmUiFactory.CreatePanel("TableHeaderBar", rightCol.transform, BgTableHeader);
-            var hbLe = headerBar.AddComponent<LayoutElement>();
-            hbLe.preferredHeight = 44f; hbLe.minHeight = 44f; hbLe.flexibleHeight = 0f;
-            var hbHlg = headerBar.AddComponent<HorizontalLayoutGroup>();
-            hbHlg.padding = new RectOffset(14, 14, 0, 0); hbHlg.spacing = 8f;
-            hbHlg.childControlWidth = true; hbHlg.childControlHeight = true;
-            hbHlg.childForceExpandWidth = false; hbHlg.childForceExpandHeight = false;
-            hbHlg.childAlignment = TextAnchor.MiddleLeft;
-            _tableHeaderContainer = headerBar.GetComponent<RectTransform>();
-
-            var (_, tableContent) = FarmUiFactory.CreateScrollView(rightCol.transform, padding: 0);
-            var tvlg = tableContent.GetComponent<VerticalLayoutGroup>();
-            if (tvlg != null)
-            {
-                tvlg.padding = new RectOffset(0, 0, 10, 10);
-                tvlg.spacing = 7f;
-            }
-            _tableContentContainer = tableContent;
-        }
-
-        private static void ClearChildren(Transform? parent)
-        {
-            if (parent == null) return;
-            for (int i = parent.childCount - 1; i >= 0; i--)
-                Destroy(parent.GetChild(i).gameObject);
+            row.Reset(id);
+            row.Pick = pick;
+            row.Index = _rows.Count;
+            _rows.Add(row);
+            return row;
         }
 
         public void RefreshView()
         {
             UpdatePhoneBadge();
-            if (!_isOpen || _coordinator == null || _saveManager == null) return;
+            if (!IsOpen || _shell == null || _table == null || _writing || _coordinator == null || _saveManager == null)
+                return;
 
-            var save = _saveManager.CurrentData;
-            var farms = save.Farms;
-            int totalAlerts = farms.Sum(f => f.Alerts.Count);
-
-            if (_subHeaderText != null)
-                _subHeaderText.text = $"ฟาร์ม: {farms.Count}  |  แจ้งเตือน: {totalAlerts}";
-
-            if (_selectedFarmIndex >= farms.Count) _selectedFarmIndex = 0;
-            var selectedFarm = farms.Count > 0 ? farms[_selectedFarmIndex] : null;
-
-            RenderFolderTabs();
-            RenderLeftCompanyCard(save, selectedFarm);
-            UpdateBannerVisual();
-
-            ClearChildren(_tableHeaderContainer);
-            ClearChildren(_tableContentContainer);
-
-            switch (_activeTab)
+            _writing = true;
+            try
             {
-                case FarmDashboardTab.Overview: RenderOverviewTable(farms); break;
-                case FarmDashboardTab.Crops: RenderCropsTable(selectedFarm); break;
-                case FarmDashboardTab.Livestock: RenderLivestockTable(selectedFarm); break;
-                case FarmDashboardTab.Processing: RenderProcessingTable(selectedFarm); break;
-                case FarmDashboardTab.Biosecurity: RenderBiosecurityTable(selectedFarm); break;
-                case FarmDashboardTab.StaffAndStock: RenderStaffAndStockTable(selectedFarm); break;
-                case FarmDashboardTab.MarketAndRivals: RenderMarketAndRivalsTable(save); break;
+                for (int i = 0; i < _rows.Count; i++) _pool.Add(_rows[i]);
+                _rows.Clear();
+
+                var save = _saveManager.CurrentData;
+                var farms = save.Farms;
+                int totalAlerts = farms.Sum(f => f.Alerts.Count);
+                if (_selectedFarmIndex >= farms.Count) _selectedFarmIndex = 0;
+                var selectedFarm = farms.Count > 0 ? farms[_selectedFarmIndex] : null;
+                if (selectedFarm != null)
+                {
+                    _coordinator.Dispatch.SyncLogisticsSnapshot(
+                        selectedFarm,
+                        _coordinator.World,
+                        Plugin.AgriModSettings.RequireStaffForFarmWork);
+                }
+
+                _shell.ShowTab((int)_activeTab);
+                RloUiClone.Words(_shell.Header, $"ฟาร์ม: {farms.Count}  •  แจ้งเตือน: {totalAlerts}");
+
+                RloInfoBox box = _shell.Box;
+                box.Clear();
+
+                if (!string.IsNullOrEmpty(_statusMessage))
+                {
+                    box.Line(_statusMessage, _statusIsError ? RloCellTone.Red : RloCellTone.Green);
+                }
+
+                WriteLeftCard(box, save, selectedFarm);
+                box.Done();
+
+                string? selectedRowId = null;
+                RloTableSpec spec;
+                switch (_activeTab)
+                {
+                    case FarmDashboardTab.Crops:
+                        spec = CropsSpec;
+                        BuildCropsRows(selectedFarm, ref selectedRowId);
+                        break;
+                    case FarmDashboardTab.Livestock:
+                        spec = LivestockSpec;
+                        BuildLivestockRows(selectedFarm, ref selectedRowId);
+                        break;
+                    case FarmDashboardTab.Processing:
+                        spec = ProcessingSpec;
+                        BuildProcessingRows(selectedFarm, ref selectedRowId);
+                        break;
+                    case FarmDashboardTab.Biosecurity:
+                        spec = BiosecuritySpec;
+                        BuildBiosecurityRows(selectedFarm, ref selectedRowId);
+                        break;
+                    case FarmDashboardTab.StaffAndStock:
+                        spec = StaffStockSpec;
+                        BuildStaffAndStockRows(selectedFarm);
+                        break;
+                    case FarmDashboardTab.MarketAndRivals:
+                        spec = MarketSpec;
+                        BuildMarketRows(save);
+                        break;
+                    default:
+                        spec = OverviewSpec;
+                        BuildOverviewRows(farms, ref selectedRowId);
+                        break;
+                }
+
+                _table.Show(spec, _rows, selectedRowId);
+            }
+            finally
+            {
+                _writing = false;
             }
         }
 
-        // ---------------- LEFT WHITE COMPANY INSPECTOR CARD ----------------
-        private void RenderLeftCompanyCard(FarmSaveData save, FarmFacilityData? farm)
+        // ---------------- LEFT WHITE INSPECTOR CARD (EXACT RLO COMPANY INFOBOX) ----------------
+
+        private void WriteLeftCard(RloInfoBox box, FarmSaveData save, FarmFacilityData? farm)
         {
-            ClearChildren(_leftScrollContent);
-            ClearChildren(_leftFooterButtons);
-            if (_leftScrollContent == null || _leftFooterButtons == null) return;
-
-            // Navy top accent bar (exact match to RLO Company screenshot!)
-            var bar = FarmUiFactory.CreatePanel("NavyAccent", _leftScrollContent, AccentNavy);
-            var barLe = bar.AddComponent<LayoutElement>();
-            barLe.preferredWidth = 36f; barLe.preferredHeight = 4f; barLe.minHeight = 4f; barLe.flexibleWidth = 0f; barLe.flexibleHeight = 0f;
-
-            // If a specific physical station is selected, show its inspector controls on the left!
             if (farm != null && !string.IsNullOrEmpty(_selectedStationId))
             {
                 var st = farm.Stations.FirstOrDefault(s => s.InstanceId == _selectedStationId);
                 if (st != null)
                 {
-                    RenderSelectedStationInspector(farm, st);
+                    WriteStationInspector(box, farm, st);
                     return;
                 }
             }
 
-            // Default Company Overview Card (exact RLO Company structure!)
             var compat = _coordinator!.World.GetCompatibilityInfo();
-            FarmUiFactory.CreateText(_leftScrollContent, farm != null ? farm.BusinessName : "ธุรกิจฟาร์มเกษตร", 21, FontStyle.Bold, TextDark);
+            box.Header(farm != null ? farm.BusinessName : "ธุรกิจฟาร์มเกษตร");
+            if (farm != null)
+            {
+                box.Chip(farm.IsTemporarilyClosed ? "ปิดชั่วคราว" : "เปิดดำเนินการ",
+                    farm.IsTemporarilyClosed ? RloCellTone.Red : RloCellTone.Green);
+                box.Subtitle($"{GameBusinessTypeRegistrar.GetLocalizedDisplayName()} • {(string.IsNullOrEmpty(farm.Neighborhood) ? "ในเมือง" : FormatNeighborhood(farm.Neighborhood))}");
+            }
 
             // Section 1: สิ่งที่ต้องจัดการ
-            var s1 = CreateWhiteSection(_leftScrollContent, "สิ่งที่ต้องจัดการ");
+            box.SectionWords("สิ่งที่ต้องจัดการ");
             if (farm == null || farm.Alerts.Count == 0)
             {
-                FarmUiFactory.CreateText(s1.transform, "วันนี้ไม่มีเรื่องต้องจัดการ", 12, FontStyle.Normal, TextDarkMuted);
+                box.Note("วันนี้ไม่มีเรื่องต้องจัดการ");
             }
             else
             {
                 foreach (var a in farm.Alerts.Take(4))
-                    FarmUiFactory.CreateText(s1.transform, $"• [{a.Severity}] {a.Message}", 12, FontStyle.Normal, a.Severity == FarmAlertSeverity.Critical ? BtnRed : TextDark);
+                {
+                    var tone = a.Severity == FarmAlertSeverity.Critical ? RloCellTone.Red : RloCellTone.Yellow;
+                    foreach (var line in FormatAlertLines(farm, a))
+                    {
+                        box.Line(line, tone);
+                    }
+                }
             }
 
             // Section 2: ภาพรวม
-            var s2 = CreateWhiteSection(_leftScrollContent, "ภาพรวม");
+            box.SectionWords("ภาพรวม");
             int totalStaff = save.Farms.Sum(f => f.AssignedStaffCount);
             int totalStations = save.Farms.Sum(f => f.Stations.Count);
             float estOutput = farm?.TodayKpi.EstimatedOutputValue ?? 0f;
-            float estCosts = farm != null ? (farm.TodayKpi.DailyUtilityCost + farm.TodayKpi.DailyMaintenanceCost + farm.TodayKpi.DailyAnimalUpkeepCost + farm.TodayKpi.DailyEmployeeWageEstimate) : 0f;
+            float estCosts = farm != null
+                ? (farm.TodayKpi.DailyUtilityCost + farm.TodayKpi.DailyMaintenanceCost +
+                   farm.TodayKpi.DailyAnimalUpkeepCost + farm.TodayKpi.DailyEmployeeWageEstimate)
+                : 0f;
 
-            AddLightKvRow(s2.transform, "ธุรกิจฟาร์ม", save.Farms.Count.ToString(), TextDark);
-            AddLightKvRow(s2.transform, "พนักงานทั้งหมด", totalStaff.ToString(), TextDark);
-            AddLightKvRow(s2.transform, "อุปกรณ์ที่วางจริง", totalStations.ToString(), TextDark);
+            box.RowWords("ธุรกิจฟาร์ม", save.Farms.Count.ToString());
+            box.RowWords("พนักงานทั้งหมด", totalStaff.ToString());
+            box.RowWords("อุปกรณ์ที่วางจริง", totalStations.ToString());
             if (farm != null)
             {
-                AddLightKvRow(s2.transform, "มูลค่าผลผลิตวันนี้", $"${estOutput:N0}", BtnGreen);
-                AddLightKvRow(s2.transform, "กำไรสุทธิคาดการณ์/วัน", $"${(estOutput - estCosts):N0}", (estOutput - estCosts) >= 0f ? BtnGreen : BtnRed);
+                int maxCap = Mathf.FloorToInt(farm.AssignedStaffStationCapacity);
+                int activeCap = Mathf.FloorToInt(farm.ActiveStaffStationCapacity);
+                box.RowWords("กำลังดูแลเครื่อง (3-9/คน)", $"{farm.Stations.Count} / {maxCap} เครื่อง (เข้ากะ {activeCap})",
+                    maxCap >= farm.Stations.Count ? RloCellTone.Green : RloCellTone.Yellow);
+                box.RowWords("มูลค่าผลผลิตวันนี้", $"${estOutput:N0}", RloCellTone.Green);
+                float net = estOutput - estCosts;
+                box.RowWords("กำไรสุทธิคาดการณ์/วัน", $"${net:N0}", net >= 0f ? RloCellTone.Green : RloCellTone.Red);
             }
 
-            // Section 3: สิ่งแวดล้อม & ระบบสนับสนุน
-            var s3 = CreateWhiteSection(_leftScrollContent, "สิ่งแวดล้อมและระบบสนับสนุน");
+            // Section 3: สิ่งแวดล้อมและระบบสนับสนุน
+            box.SectionWords("สิ่งแวดล้อมและระบบสนับสนุน");
             if (farm == null)
             {
-                FarmUiFactory.CreateText(s3.transform,
-                    "1. เช่าอาคารโกดัง (Warehouse) ในเมือง\n" +
-                    "2. เปิดกิจการฟาร์ม (ไฮโดรโปนิกส์ / สวนผลไม้ / ปศุสัตว์ / แปรรูป)\n" +
-                    "3. โทรสั่งอุปกรณ์จาก 'บริษัท AgriFarm Supply' ในรายชื่อผู้ติดต่อ",
-                    12, FontStyle.Normal, TextDarkMuted);
+                box.Note("1. เช่าอาคารโกดัง (Warehouse) ในเมือง\n2. เปิดกิจการฟาร์ม (ไฮโดรโปนิกส์ / สวนผลไม้ / ปศุสัตว์ / แปรรูป)\n3. โทรสั่งอุปกรณ์จาก 'บริษัท AgriFarm Supply' ในรายชื่อผู้ติดต่อ");
             }
             else
             {
-                AddLightKvRow(s3.transform, "อุณหภูมิ / ความชื้น", $"{farm.TemperatureC:F1}°C / {farm.HumidityPct:F0}%", TextDark);
-                AddLightKvRow(s3.transform, "ความสะอาด / ความเสี่ยงศัตรูพืช", $"{farm.CleanlinessScore:F0}% / {farm.PestRiskScore:F0}%", farm.PestRiskScore >= 50f ? BtnRed : TextDark);
-                AddLightKvRow(s3.transform, "ชั้นเก็บของ / ห้องเย็น", $"{farm.StorageRackCount} / {farm.ColdStorageCount}", TextDark);
-                AddLightKvRow(s3.transform, "ความเข้ากันได้", compat.IsRLODetected ? $"RLO v{compat.RLOVersion}" : "Vanilla Rules", TextDarkMuted);
+                box.RowWords("อุณหภูมิ / ความชื้น", $"{farm.TemperatureC:F1}°C / {farm.HumidityPct:F0}%");
+                box.RowWords("ความสะอาด", $"{farm.CleanlinessScore:F0}%", farm.CleanlinessScore >= 70f ? RloCellTone.Green : RloCellTone.Yellow);
+                box.RowWords("ความเสี่ยงศัตรูพืช", $"{farm.PestRiskScore:F0}%", farm.PestRiskScore >= 50f ? RloCellTone.Red : RloCellTone.Plain);
+                box.RowWords("ชั้นวาง Native / ตู้แช่เย็น", $"{farm.StorageRackCount} / {farm.ColdStorageCount}");
+                box.RowWords("สายการผลิตที่เชื่อมต่อ", $"{farm.ActiveProductionLineCount} สาย (สายพาน {farm.ConveyorCount})",
+                    farm.ActiveProductionLineCount > 0 ? RloCellTone.Green : RloCellTone.Plain);
+                box.RowWords("ความเข้ากันได้", compat.IsRLODetected ? $"RLO v{compat.RLOVersion}" : "Vanilla Rules");
+
+                // Section 4: ขนส่งผลผลิตไปโกดังปลายทาง (Vehicle + Driver Auto-Dispatch)
+                box.SectionWords("ขนส่งผลผลิตไปโกดัง");
+                string destLabel = string.IsNullOrWhiteSpace(farm.DestinationWarehouseName)
+                    ? "ยังไม่ได้เลือก"
+                    : farm.DestinationWarehouseName;
+                box.RowWords("โกดังปลายทาง", destLabel,
+                    string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey) ? RloCellTone.Plain : RloCellTone.Green);
+                box.RowWords("ส่งอัตโนมัติ", farm.AutoDispatchToWarehouse ? "เปิดอยู่" : "ปิดอยู่",
+                    farm.AutoDispatchToWarehouse ? RloCellTone.Green : RloCellTone.Plain);
+                box.RowWords("โหมดการส่ง", FormatDispatchMode(farm.DispatchMode), RloCellTone.Green);
+                int displayBoxes = farm.ActiveVehicleCargoBoxesPerTrip > 0
+                    ? farm.ActiveVehicleCargoBoxesPerTrip
+                    : farm.TotalVehicleCargoBoxes;
+                string fleetText = farm.AssignedDriverCount > 0
+                    ? $"รถ {farm.AssignedVehicleCount} คัน (จุ {displayBoxes} กล่อง/รอบ) • คนขับ {farm.AssignedDriverCount} คน (เข้ากะ {farm.ActiveDriverCount})"
+                    : $"รถ {farm.AssignedVehicleCount} คัน (จุ {displayBoxes} กล่อง/รอบ) • ยังไม่มีคนขับ";
+                RloCellTone fleetTone = farm.AssignedVehicleCount > 0 && farm.ActiveDriverCount > 0
+                    ? RloCellTone.Green
+                    : (farm.AssignedVehicleCount > 0 && farm.AssignedDriverCount > 0 ? RloCellTone.Yellow : RloCellTone.Red);
+                box.RowWords("รถขนส่ง / คนขับ", fleetText, fleetTone);
+                box.RowWords("ส่งออกวันนี้", $"{farm.TodayUnitsDispatched} ชิ้น",
+                    farm.TodayUnitsDispatched > 0 ? RloCellTone.Green : RloCellTone.Plain);
+                if (farm.TodayExportRevenue > 0f)
+                    box.RowWords("รายได้ขายส่ง Import วันนี้", $"+${farm.TodayExportRevenue:N0}", RloCellTone.Green);
+                if (!string.IsNullOrWhiteSpace(farm.LastDispatchSummary))
+                    box.Note($"สถานะล่าสุด: {farm.LastDispatchSummary}");
             }
 
-            // Orange + Blue Action Buttons (exact match to RLO Company!)
-            var btnRow = FarmUiFactory.CreateHorizontalRow(_leftFooterButtons, "CompanyBtns", 8f, 38f);
-            FarmUiFactory.CreateButton(btnRow.transform, "ทำความสะอาดคอก", BtnOrange, () =>
+            // Footer buttons (moved automatically to Foot by RloInfoBox)
+            if (farm != null)
+            {
+                Transform logisticsRow = box.ButtonRow();
+                RloInfoBox.Button(logisticsRow, RloInfoBox.Additional, "เลือกปลายทางส่ง", () =>
+                {
+                    var destinations = new List<(string Key, string Name)>();
+                    foreach (var w in _coordinator.World.GetPlayerDestinationWarehouses())
+                        destinations.Add((w.AddressKey, w.BusinessName));
+                    destinations.Add((FarmWarehouseDispatchService.ImporterExportAddressKey, FarmWarehouseDispatchService.ImporterExportDisplayName));
+
+                    int idx = destinations.FindIndex(d =>
+                        string.Equals(d.Key, farm.DestinationWarehouseAddressKey, StringComparison.OrdinalIgnoreCase));
+                    if (idx < 0)
+                    {
+                        var pick = destinations[0];
+                        farm.DestinationWarehouseAddressKey = pick.Key;
+                        farm.DestinationWarehouseName = pick.Name;
+                        SetBanner($"เลือกปลายทางส่ง: {pick.Name}");
+                    }
+                    else if (idx + 1 < destinations.Count)
+                    {
+                        var pick = destinations[idx + 1];
+                        farm.DestinationWarehouseAddressKey = pick.Key;
+                        farm.DestinationWarehouseName = pick.Name;
+                        SetBanner($"เปลี่ยนปลายทางส่งเป็น: {pick.Name}");
+                    }
+                    else
+                    {
+                        farm.DestinationWarehouseAddressKey = string.Empty;
+                        farm.DestinationWarehouseName = string.Empty;
+                        farm.AutoDispatchToWarehouse = false;
+                        SetBanner("ยกเลิกการเลือกปลายทางส่งแล้ว");
+                    }
+
+                    _coordinator.Dispatch.SyncLogisticsSnapshot(farm, _coordinator.World, Plugin.AgriModSettings.RequireStaffForFarmWork);
+                    _saveManager!.SaveToCurrentGame();
+                    RefreshView();
+                });
+
+                RloInfoBox.Button(logisticsRow, farm.AutoDispatchToWarehouse ? RloInfoBox.Negative : RloInfoBox.Positive,
+                    farm.AutoDispatchToWarehouse ? "ปิดส่งอัตโนมัติ" : "เปิดส่งอัตโนมัติ", () =>
+                    {
+                        if (!farm.AutoDispatchToWarehouse && string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey))
+                        {
+                            var warehouses = _coordinator.World.GetPlayerDestinationWarehouses();
+                            if (warehouses.Count > 0)
+                            {
+                                farm.DestinationWarehouseAddressKey = warehouses[0].AddressKey;
+                                farm.DestinationWarehouseName = warehouses[0].BusinessName;
+                            }
+                            else
+                            {
+                                farm.DestinationWarehouseAddressKey = FarmWarehouseDispatchService.ImporterExportAddressKey;
+                                farm.DestinationWarehouseName = FarmWarehouseDispatchService.ImporterExportDisplayName;
+                            }
+                        }
+
+                        farm.AutoDispatchToWarehouse = !farm.AutoDispatchToWarehouse;
+                        _coordinator.Dispatch.SyncLogisticsSnapshot(farm, _coordinator.World, Plugin.AgriModSettings.RequireStaffForFarmWork);
+                        if (farm.AutoDispatchToWarehouse && farm.ActiveDriverCount > 0 &&
+                            string.Equals(farm.LastDispatchSummary, "Waiting for on-shift driver", StringComparison.OrdinalIgnoreCase))
+                        {
+                            farm.LastDispatchSummary = "พร้อมส่งของในชั่วโมงถัดไป";
+                        }
+                        SetBanner(farm.AutoDispatchToWarehouse
+                            ? $"เปิดส่งผลผลิตอัตโนมัติ -> {farm.DestinationWarehouseName} (ทำงานเมื่อมีรถ + คนขับเข้ากะ)"
+                            : "ปิดการส่งผลผลิตอัตโนมัติแล้ว");
+                        _saveManager!.SaveToCurrentGame();
+                        RefreshView();
+                    });
+
+                RloInfoBox.Button(logisticsRow, RloInfoBox.Additional, "สลับโหมดส่ง", () =>
+                {
+                    farm.DispatchMode = farm.DispatchMode switch
+                    {
+                        FarmDispatchMode.AllOutputs => FarmDispatchMode.KeepProcessingInputs,
+                        FarmDispatchMode.KeepProcessingInputs => FarmDispatchMode.ProcessedOnly,
+                        _ => FarmDispatchMode.AllOutputs
+                    };
+                    string desc = farm.DispatchMode switch
+                    {
+                        FarmDispatchMode.KeepProcessingInputs => "เก็บวัตถุดิบที่เครื่องแปรรูปใช้อยู่ไว้ 100% (ส่งของแปรรูป + ผลผลิตอื่นที่ไม่ได้แปรรูป)",
+                        FarmDispatchMode.ProcessedOnly => "ส่งเฉพาะสินค้าแปรรูปเสร็จแล้ว (ไม่ส่งพืชผล/ของสด)",
+                        _ => "ส่งทั้งหมด (สินค้าแปรรูป + ผลผลิตสดส่วนเกิน)"
+                    };
+                    SetBanner($"เปลี่ยนโหมดการส่งของ {farm.BusinessName} เป็น: {FormatDispatchMode(farm.DispatchMode)} — {desc}");
+                    _saveManager!.SaveToCurrentGame();
+                    RefreshView();
+                });
+            }
+
+            Transform row = box.ButtonRow();
+            RloInfoBox.Button(row, RloInfoBox.Positive, "ทำความสะอาดคอก", () =>
             {
                 if (farm == null) return;
                 _coordinator.Biosecurity.CleanFacilityAndPens(farm);
-                ShowBanner("ทำความสะอาดฟาร์มและคอกสัตว์เรียบร้อยแล้ว ความเสี่ยงโรค/แมลงลดลง");
+                SetBanner("ทำความสะอาดฟาร์มและคอกสัตว์เรียบร้อยแล้ว ความเสี่ยงโรค/แมลงลดลง");
                 _saveManager!.SaveToCurrentGame();
                 RefreshView();
-            }, preferredWidth: -1f, preferredHeight: 38f, fontSize: 13, interactable: farm != null, radius: 7);
+            }, interactable: farm != null);
 
-            FarmUiFactory.CreateButton(btnRow.transform, "รีเฟรชข้อมูล", BtnBlue, () =>
+            RloInfoBox.Button(row, RloInfoBox.Additional, "รีเฟรชข้อมูล", () =>
             {
-                _coordinator.SyncWithNativeWorld(_saveManager!.CurrentData, TimeHelper.CurrentDay);
-                ShowBanner("ซิงค์ข้อมูลอุปกรณ์และพนักงานในอาคารฟาร์มเรียบร้อยแล้ว");
+                _coordinator.SyncWithNativeWorld(_saveManager!.CurrentData, TimeHelper.CurrentDay, Plugin.AgriModSettings.RequireConnectedProductionLines, Plugin.AgriModSettings.RequireStaffForFarmWork);
+                SetBanner("ซิงค์ข้อมูลอุปกรณ์และพนักงานในอาคารฟาร์มเรียบร้อยแล้ว");
                 RefreshView();
-            }, preferredWidth: -1f, preferredHeight: 38f, fontSize: 13, radius: 7);
+            });
 
-            FarmUiFactory.CreateText(_leftFooterButtons, "คู่มือ: คลิกที่แถวฟาร์มหรืออุปกรณ์เพื่อจัดการรายละเอียด [F9]", 11, FontStyle.Normal, TextDarkMuted);
+            if (Integration.RLOHiringBridge.IsAvailable)
+            {
+                RloInfoBox.Button(row, RloInfoBox.Positive, "เปิดตำแหน่งงาน (RLO)", () =>
+                {
+                    Integration.RLOHiringBridge.TryOpenRLORolesApp(tab: 1, pick: null);
+                });
+            }
+
+            box.GuideLink("คลิกที่แถวฟาร์มหรืออุปกรณ์เพื่อจัดการรายละเอียด [F9]");
         }
 
-        private void RenderSelectedStationInspector(FarmFacilityData farm, FarmStationState st)
+        private void WriteStationInspector(RloInfoBox box, FarmFacilityData farm, FarmStationState st)
         {
-            FarmUiFactory.CreateText(_leftScrollContent!, st.EquipmentId, 19, FontStyle.Bold, TextDark);
-            FarmUiFactory.CreateText(_leftScrollContent!, $"ประเภท: {st.Kind} • สถานะ: {st.WorkState}", 12, FontStyle.Bold, TextDarkMuted);
+            box.Header(FormatEquipmentName(st.EquipmentId));
+            box.Chip(st.IsEnabled ? "เปิดอยู่" : "ปิดชั่วคราว", st.IsEnabled ? RloCellTone.Green : RloCellTone.Yellow);
+            box.Subtitle($"ประเภท: {FormatStationKind(st.Kind)} • สถานะ: {FormatWorkState(st.WorkState)}");
 
-            var s1 = CreateWhiteSection(_leftScrollContent!, "สถานะอุปกรณ์");
-            AddLightKvRow(s1.transform, "สภาพอุปกรณ์", $"{st.Condition:F0}%", st.Condition > 40f ? BtnGreen : BtnRed);
-            FarmUiFactory.CreateProgressBar(s1.transform, st.Condition / 100f, st.Condition > 40f ? FarmUiFactory.AccentGreen : BtnRed, 6f);
-            AddLightKvRow(s1.transform, "เปิดใช้งาน", st.IsEnabled ? "เปิดอยู่" : "ปิดชั่วคราว", st.IsEnabled ? BtnGreen : TextDarkMuted);
-            FarmUiFactory.CreateText(s1.transform, st.StatusNote, 12, FontStyle.Normal, TextDarkMuted);
+            box.SectionWords("สถานะอุปกรณ์");
+            box.MeterWords("สภาพอุปกรณ์", st.Condition / 100f, $"{st.Condition:F0}%",
+                st.Condition > 40f ? RloCellTone.Green : RloCellTone.Red);
+            box.RowWords("เปิดใช้งาน", st.IsEnabled ? "เปิดอยู่" : "ปิดชั่วคราว", st.IsEnabled ? RloCellTone.Green : RloCellTone.Plain);
+            if (!string.IsNullOrEmpty(st.StatusNote))
+                box.Note(FormatStatusNote(st.StatusNote));
 
-            var r1 = FarmUiFactory.CreateHorizontalRow(_leftFooterButtons!, "StAct1", 8f, 36f);
+            box.SectionWords("การเชื่อมต่อสายการผลิต");
+            if (!string.IsNullOrEmpty(st.MissingConnectionsSummary))
+            {
+                box.Line($"ขาดการเชื่อมต่อ: {st.MissingConnectionsSummary}", RloCellTone.Red);
+            }
+
+            if (st.SpatialTopologyEvaluated)
+            {
+                var linked = new List<string>();
+                if (st.HasConnectedWaterSupply) linked.Add("น้ำ");
+                if (st.HasConnectedNutrientSupply) linked.Add("ปุ๋ย/สารอาหาร");
+                if (st.HasConnectedFeedTrough) linked.Add("รางอาหาร");
+                if (st.HasConnectedWaterTrough) linked.Add("รางน้ำ");
+                if (st.HasConnectedMilkingStation) linked.Add("เครื่องรีดนม");
+                if (st.HasConnectedButcheryStation) linked.Add("ชำแหละ");
+                if (st.HasAdjacentOutputStorage) linked.Add("คลังสินค้า");
+                box.RowWords("ระบบที่ต่ออยู่", linked.Count > 0 ? string.Join(", ", linked) : "ยังไม่มีการเชื่อมต่อ",
+                    linked.Count > 0 ? RloCellTone.Green : RloCellTone.Red);
+            }
+
+            if (!string.IsNullOrEmpty(st.LineId))
+            {
+                float spdPct = (ProductionLineService.GetLineSpeedMultiplier(st) - 1f) * 100f;
+                box.RowWords("สายการผลิต", $"{st.LineId} (ขั้นที่ {st.LineStageIndex}/{st.LineTotalStages})", RloCellTone.Green);
+                box.RowWords("โบนัสสายพานต่อเนื่อง", $"+{spdPct:F0}% ความเร็ว", RloCellTone.Green);
+            }
+            else if (st.ConnectedPipeSupportCount > 0 || st.HasAdjacentOutputStorage)
+            {
+                float spdPct = (ProductionLineService.GetLineSpeedMultiplier(st) - 1f) * 100f;
+                box.RowWords("ท่อน้ำ-ปุ๋ย / จุดจ่ายคลัง", $"เชื่อม {st.ConnectedPipeSupportCount} จุด (+{spdPct:F0}%)", RloCellTone.Green);
+            }
+            else if (string.IsNullOrEmpty(st.MissingConnectionsSummary))
+            {
+                box.Note("วางเครื่องจักร/แท้งก์น้ำ/รางอาหาร-น้ำ ชิดติดกันหรือเชื่อมด้วยสายพานลำเลียงเพื่อสร้างสายการผลิต");
+            }
+
+            if (st.InlineBufferCount > 0)
+            {
+                box.RowWords("บัฟเฟอร์รับต่อบนสายพาน", $"{st.InlineBufferCount}x {FormatGameKey(st.InlineBufferItemId)}", RloCellTone.Green);
+            }
+
+            if (st.Kind == StationKind.CropStation || st.Kind == StationKind.OrchardStation)
+            {
+                box.SectionWords("พืชที่ปลูก");
+                box.RowWords("ชนิดพืช", string.IsNullOrEmpty(st.SelectedCropId) ? "ยังไม่เลือก" : FormatCropName(st.SelectedCropId));
+                box.RowWords("ระดับคุณภาพ", FormatQuality(st.CurrentQuality), RloCellTone.Green);
+            }
+            else if (st.Kind == StationKind.LivestockPen)
+            {
+                box.SectionWords("สัตว์ในคอก");
+                var penEq = _coordinator!.Config.GetEquipment(st.EquipmentId);
+                int penCap = Math.Max(1, penEq?.Capacity ?? 12);
+                var curAnimal = !string.IsNullOrEmpty(st.AnimalTypeId) ? _coordinator.Config.GetAnimal(st.AnimalTypeId) : null;
+                int maxCount = curAnimal != null ? Math.Max(1, penCap / Math.Max(1, curAnimal.SpaceRequired)) : penCap;
+                box.RowWords("จำนวน", string.IsNullOrEmpty(st.AnimalTypeId)
+                    ? $"0 / {maxCount} (ว่าง)"
+                    : $"{st.AnimalCount} / {maxCount} ตัว • {FormatAnimalName(st.AnimalTypeId)}");
+                box.MeterWords("สุขภาพสัตว์", st.AnimalHealth / 100f, $"{st.AnimalHealth:F0}%", RloCellTone.Green);
+                box.MeterWords("ความสะอาดคอก", st.PenCleanliness / 100f, $"{st.PenCleanliness:F0}%",
+                    st.PenCleanliness >= 60f ? RloCellTone.Green : RloCellTone.Yellow);
+            }
+            else if (st.Kind == StationKind.ProcessingMachine)
+            {
+                box.SectionWords("สูตรการแปรรูป");
+                box.RowWords("สูตรปัจจุบัน", string.IsNullOrEmpty(st.SelectedRecipeId) ? "ยังไม่เลือก" : FormatRecipeName(st.SelectedRecipeId));
+            }
+
+            if (st.ActiveIssue != BiosecurityIssueType.None)
+            {
+                box.SectionWords("ปัญหาชีวภาพ");
+                box.RowWords("ชนิดปัญหา", FormatBiosecurityIssue(st.ActiveIssue), RloCellTone.Red);
+                box.MeterWords("ความรุนแรง", st.IssueSeverity / 100f, $"{st.IssueSeverity:F0}%", RloCellTone.Red);
+            }
+
+            // Action Buttons (Footer)
+            Transform row1 = box.ButtonRow();
             if (st.Kind == StationKind.CropStation || st.Kind == StationKind.OrchardStation)
             {
                 var validCrops = _coordinator!.Config.Crops.Where(c => st.Kind == StationKind.OrchardStation ? c.IsPerennial : !c.IsPerennial).ToList();
-                var s2 = CreateWhiteSection(_leftScrollContent!, "พืชที่ปลูก");
-                AddLightKvRow(s2.transform, "ชนิดพืช", string.IsNullOrEmpty(st.SelectedCropId) ? "ยังไม่เลือก" : st.SelectedCropId, TextDark);
-                AddLightKvRow(s2.transform, "ระดับคุณภาพ", st.CurrentQuality.ToString(), BtnGreen);
-
-                FarmUiFactory.CreateButton(r1.transform, "เปลี่ยนชนิดพืช", BtnBlue, () =>
+                RloInfoBox.Button(row1, RloInfoBox.Additional, "เปลี่ยนชนิดพืช", () =>
                 {
                     if (validCrops.Count == 0) return;
                     int idx = validCrops.FindIndex(c => string.Equals(c.Id, st.SelectedCropId, StringComparison.OrdinalIgnoreCase));
                     var next = validCrops[(idx + 1) % validCrops.Count];
                     _coordinator.Crops.ConfigureStationCrop(st, next.Id, out var err);
-                    ShowBanner(string.IsNullOrEmpty(err) ? $"ตั้งค่าปลูก {next.DisplayName} เรียบร้อย" : err, !string.IsNullOrEmpty(err));
+                    SetBanner(string.IsNullOrEmpty(err) ? $"ตั้งค่าปลูก {FormatCropName(next.Id)} เรียบร้อย" : err, !string.IsNullOrEmpty(err));
                     _saveManager!.SaveToCurrentGame();
                     RefreshView();
-                }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
+                });
+
+                var sameEqStations = farm.Stations
+                    .Where(s => s.Kind == st.Kind && string.Equals(s.EquipmentId, st.EquipmentId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var sameKindStations = farm.Stations
+                    .Where(s => s.Kind == st.Kind)
+                    .ToList();
+
+                if (!string.IsNullOrWhiteSpace(st.SelectedCropId) && sameKindStations.Count > 1)
+                {
+                    if (sameEqStations.Count > 1 && sameEqStations.Count < sameKindStations.Count)
+                    {
+                        RloInfoBox.Button(row1, RloInfoBox.Positive, $"ใช้กับรุ่นนี้ทั้งหมด ({sameEqStations.Count})", () =>
+                        {
+                            int updated = 0;
+                            foreach (var target in sameEqStations)
+                            {
+                                if (_coordinator.Crops.ConfigureStationCrop(target, st.SelectedCropId, out _))
+                                    updated++;
+                            }
+                            SetBanner($"ตั้งค่าปลูก {FormatCropName(st.SelectedCropId)} ให้กับ {FormatEquipmentName(st.EquipmentId)} จำนวน {updated} เครื่องแล้ว");
+                            _saveManager!.SaveToCurrentGame();
+                            RefreshView();
+                        });
+                    }
+
+                    RloInfoBox.Button(row1, RloInfoBox.Positive, $"ใช้กับทุกสถานีปลูก ({sameKindStations.Count})", () =>
+                    {
+                        int updated = 0;
+                        foreach (var target in sameKindStations)
+                        {
+                            if (_coordinator.Crops.ConfigureStationCrop(target, st.SelectedCropId, out _))
+                                updated++;
+                        }
+                        SetBanner($"ตั้งค่าปลูก {FormatCropName(st.SelectedCropId)} ให้กับทุกสถานีในฟาร์ม ({updated} เครื่อง) แล้ว");
+                        _saveManager!.SaveToCurrentGame();
+                        RefreshView();
+                    });
+                }
             }
             else if (st.Kind == StationKind.LivestockPen)
             {
-                var s2 = CreateWhiteSection(_leftScrollContent!, "สัตว์ในคอก");
-                AddLightKvRow(s2.transform, "จำนวน", $"{st.AnimalCount}x {(string.IsNullOrEmpty(st.AnimalTypeId) ? "ว่าง" : st.AnimalTypeId)}", TextDark);
-                AddLightKvRow(s2.transform, "สุขภาพ / ความสะอาด", $"{st.AnimalHealth:F0}% / {st.PenCleanliness:F0}%", BtnGreen);
+                var penEq = _coordinator!.Config.GetEquipment(st.EquipmentId);
+                int maxSpace = Math.Max(1, penEq?.Capacity ?? 12);
+                var compatAnimals = _coordinator.Config.Animals
+                    .Where(a => a.SupportedPenIds.Contains(st.EquipmentId, StringComparer.OrdinalIgnoreCase))
+                    .Take(2)
+                    .ToList();
 
-                var compatAnimals = _coordinator!.Config.Animals.Where(a => a.SupportedPenIds.Contains(st.EquipmentId, StringComparer.OrdinalIgnoreCase)).Take(2).ToList();
                 foreach (var animal in compatAnimals)
                 {
-                    FarmUiFactory.CreateButton(r1.transform, $"+1 {animal.DisplayName} (${animal.PurchaseCost:N0})", BtnGreen, () =>
+                    var captured = animal;
+                    RloInfoBox.Button(row1, RloInfoBox.Positive, $"+1 {FormatAnimalName(captured.Id)} (${captured.PurchaseCost:N0})", () =>
                     {
-                        bool ok = _coordinator.Livestock.TryPurchaseAnimals(farm, st, animal.Id, 1, _coordinator.Economy, TimeHelper.CurrentDay, out var err);
-                        ShowBanner(ok ? $"ซื้อ {animal.DisplayName} 1 ตัวเข้าคอกแล้ว" : err, !ok);
+                        bool ok = _coordinator.Livestock.TryPurchaseAnimals(farm, st, captured.Id, 1, _coordinator.Economy, TimeHelper.CurrentDay, out var err);
+                        SetBanner(ok ? $"ซื้อ {FormatAnimalName(captured.Id)} 1 ตัวเข้าคอกแล้ว" : err, !ok);
                         _saveManager!.SaveToCurrentGame();
                         RefreshView();
-                    }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 11, radius: 7);
+                    });
+                }
+
+                // Buy-Full-Pen row (one click fills remaining capacity of this pen)
+                Transform fillRow = box.ButtonRow();
+                foreach (var animal in compatAnimals)
+                {
+                    var captured = animal;
+                    int spaceReq = Math.Max(1, captured.SpaceRequired);
+                    bool compatibleWithCurrent = string.IsNullOrWhiteSpace(st.AnimalTypeId) ||
+                                                 st.AnimalCount <= 0 ||
+                                                 string.Equals(st.AnimalTypeId, captured.Id, StringComparison.OrdinalIgnoreCase);
+                    int remaining = compatibleWithCurrent
+                        ? Math.Max(0, (maxSpace - (st.AnimalCount * spaceReq)) / spaceReq)
+                        : 0;
+                    float fillCost = remaining * captured.PurchaseCost;
+                    string fillLabel = remaining > 0
+                        ? $"เต็มคอก +{remaining} {FormatAnimalName(captured.Id)} (${fillCost:N0})"
+                        : $"{FormatAnimalName(captured.Id)} (เต็มแล้ว)";
+
+                    RloInfoBox.Button(fillRow, RloInfoBox.Positive, fillLabel, () =>
+                    {
+                        if (remaining <= 0) return;
+                        bool ok = _coordinator.Livestock.TryPurchaseAnimals(farm, st, captured.Id, remaining, _coordinator.Economy, TimeHelper.CurrentDay, out var err);
+                        SetBanner(ok ? $"ซื้อ {FormatAnimalName(captured.Id)} เต็มคอก +{remaining} ตัว (${fillCost:N0}) เรียบร้อย" : err, !ok);
+                        _saveManager!.SaveToCurrentGame();
+                        RefreshView();
+                    }, interactable: remaining > 0);
                 }
             }
             else if (st.Kind == StationKind.ProcessingMachine)
             {
-                var validRecipes = _coordinator!.Config.Recipes.Where(r => string.Equals(r.MachineId, st.EquipmentId, StringComparison.OrdinalIgnoreCase)).ToList();
-                var s2 = CreateWhiteSection(_leftScrollContent!, "สูตรการแปรรูป");
-                AddLightKvRow(s2.transform, "สูตรปัจจุบัน", string.IsNullOrEmpty(st.SelectedRecipeId) ? "ยังไม่เลือก" : st.SelectedRecipeId, TextDark);
-
-                FarmUiFactory.CreateButton(r1.transform, "เปลี่ยนสูตรผลิต", BtnBlue, () =>
+                var validRecipes = _coordinator!.Config.Recipes
+                    .Where(r => ProductionLineService.IsRecipeCompatibleWithMachine(r, st.EquipmentId))
+                    .ToList();
+                RloInfoBox.Button(row1, RloInfoBox.Additional, "เปลี่ยนสูตรผลิต", () =>
                 {
                     if (validRecipes.Count == 0) return;
                     int idx = validRecipes.FindIndex(r => string.Equals(r.Id, st.SelectedRecipeId, StringComparison.OrdinalIgnoreCase));
                     var next = validRecipes[(idx + 1) % validRecipes.Count];
                     _coordinator.Processing.ConfigureMachineRecipe(st, next.Id, out var err);
-                    ShowBanner(string.IsNullOrEmpty(err) ? $"ตั้งค่าสูตร {next.DisplayName} เรียบร้อย" : err, !string.IsNullOrEmpty(err));
+                    SetBanner(string.IsNullOrEmpty(err) ? $"ตั้งค่าสูตร {FormatRecipeName(next.Id)} เรียบร้อย" : err, !string.IsNullOrEmpty(err));
                     _saveManager!.SaveToCurrentGame();
                     RefreshView();
-                }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
+                });
+
+                var sameMachines = farm.Stations
+                    .Where(s => s.Kind == StationKind.ProcessingMachine &&
+                                string.Equals(s.EquipmentId, st.EquipmentId, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (!string.IsNullOrWhiteSpace(st.SelectedRecipeId) && sameMachines.Count > 1)
+                {
+                    RloInfoBox.Button(row1, RloInfoBox.Positive, $"ใช้สูตรนี้กับรุ่นนี้ทั้งหมด ({sameMachines.Count})", () =>
+                    {
+                        int updated = 0;
+                        foreach (var target in sameMachines)
+                        {
+                            if (_coordinator.Processing.ConfigureMachineRecipe(target, st.SelectedRecipeId, out _))
+                                updated++;
+                        }
+                        SetBanner($"ตั้งค่าสูตร {FormatRecipeName(st.SelectedRecipeId)} ให้กับ {FormatEquipmentName(st.EquipmentId)} จำนวน {updated} เครื่องแล้ว");
+                        _saveManager!.SaveToCurrentGame();
+                        RefreshView();
+                    });
+                }
             }
 
             if (st.ActiveIssue != BiosecurityIssueType.None)
             {
-                FarmUiFactory.CreateButton(r1.transform, "พ่นยากำจัดศัตรูพืช", BtnRed, () =>
+                RloInfoBox.Button(row1, RloInfoBox.Negative, "พ่นยากำจัดศัตรูพืช", () =>
                 {
                     bool ok = _coordinator!.Biosecurity.TryTreatStationIssue(farm, st, _coordinator.World, out var msg);
-                    ShowBanner(msg, !ok);
+                    SetBanner(msg, !ok);
                     _saveManager!.SaveToCurrentGame();
                     RefreshView();
-                }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
+                });
             }
 
-            var r2 = FarmUiFactory.CreateHorizontalRow(_leftFooterButtons!, "StAct2", 8f, 36f);
-            FarmUiFactory.CreateButton(r2.transform, st.IsEnabled ? "ปิดเครื่อง" : "เปิดเครื่อง", BtnOrange, () =>
+            Transform row2 = box.ButtonRow();
+            RloInfoBox.Button(row2, RloInfoBox.Positive, st.IsEnabled ? "ปิดเครื่อง" : "เปิดเครื่อง", () =>
             {
                 st.IsEnabled = !st.IsEnabled;
                 _saveManager!.SaveToCurrentGame();
                 RefreshView();
-            }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
-
-            FarmUiFactory.CreateButton(r2.transform, "ซ่อมบำรุง", BtnBlue, () =>
+            });
+            RloInfoBox.Button(row2, RloInfoBox.Additional, "ซ่อมบำรุง", () =>
             {
                 bool ok = _coordinator!.TryRepairStation(farm, st, TimeHelper.CurrentDay, out var msg);
-                ShowBanner(msg, !ok);
+                SetBanner(msg, !ok);
                 _saveManager!.SaveToCurrentGame();
                 RefreshView();
-            }, preferredWidth: -1f, preferredHeight: 36f, fontSize: 12, radius: 7);
-
-            FarmUiFactory.CreateButton(r2.transform, "ปิด", BtnOrange, () =>
+            });
+            RloInfoBox.Button(row2, RloInfoBox.Negative, "ปิด", () =>
             {
                 _selectedStationId = null;
+                _table?.ClearSelection();
                 RefreshView();
-            }, preferredWidth: 74f, preferredHeight: 36f, fontSize: 12, radius: 7);
+            });
+
+            box.GuideLink("จัดการอุปกรณ์ฟาร์ม [F9]");
         }
 
-        private static GameObject CreateWhiteSection(Transform parent, string title)
+        // ---------------- TABLE ROWS ----------------
+
+        private void BuildOverviewRows(List<FarmFacilityData> farms, ref string? selectedId)
         {
-            var box = FarmUiFactory.CreateRoundedPanel("Sec_" + title, parent, BgLeftSection, null, radius: 8);
-            var le = box.AddComponent<LayoutElement>();
-            le.flexibleWidth = 1f; le.flexibleHeight = 0f;
-            var vlg = box.AddComponent<VerticalLayoutGroup>();
-            vlg.padding = new RectOffset(14, 14, 10, 10); vlg.spacing = 6f;
-            vlg.childControlWidth = true; vlg.childControlHeight = true;
-            vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
-
-            FarmUiFactory.CreateText(box.transform, title, 12, FontStyle.Bold, TextDarkMuted);
-            var div = FarmUiFactory.CreatePanel("Div", box.transform, DividerLight);
-            var dle = div.AddComponent<LayoutElement>();
-            dle.preferredHeight = 1f; dle.minHeight = 1f; dle.flexibleHeight = 0f;
-            return box;
-        }
-
-        private static void AddLightKvRow(Transform parent, string label, string value, Color valueColor)
-        {
-            var row = FarmUiFactory.CreateHorizontalRow(parent, "LKV_" + label, 6f, 20f);
-            FarmUiFactory.CreateText(row.transform, label, 12, FontStyle.Normal, TextDarkMuted, TextAnchor.MiddleLeft, flexibleWidth: 1f, preferredHeight: 20f);
-            var vt = FarmUiFactory.CreateText(row.transform, value, 12, FontStyle.Bold, valueColor, TextAnchor.MiddleRight, preferredHeight: 20f);
-            vt.textWrappingMode = TextWrappingModes.NoWrap;
-        }
-
-        // ---------------- RIGHT FOLDER TABS & TABLES ----------------
-        private void RenderFolderTabs()
-        {
-            ClearChildren(_tabStripContainer);
-            if (_tabStripContainer == null) return;
-
-            AddFolderTab("ภาพรวม", FarmDashboardTab.Overview, 100f);
-            AddFolderTab("พืชและสวน", FarmDashboardTab.Crops, 112f);
-            AddFolderTab("ปศุสัตว์", FarmDashboardTab.Livestock, 96f);
-            AddFolderTab("แปรรูป", FarmDashboardTab.Processing, 96f);
-            AddFolderTab("ชีวภาพ", FarmDashboardTab.Biosecurity, 96f);
-            AddFolderTab("พนักงาน/คลัง", FarmDashboardTab.StaffAndStock, 122f);
-            AddFolderTab("ตลาด/คู่แข่ง", FarmDashboardTab.MarketAndRivals, 122f);
-        }
-
-        private void AddFolderTab(string label, FarmDashboardTab tab, float width)
-        {
-            bool active = _activeTab == tab;
-            FarmUiFactory.CreateButton(
-                _tabStripContainer!,
-                label,
-                active ? BgTabActive : BgTabInactive,
-                () => { _activeTab = tab; _selectedStationId = null; _bannerMessage = string.Empty; RefreshView(); },
-                preferredWidth: width,
-                preferredHeight: 40f,
-                fontSize: 13,
-                textColor: active ? TextDark : new Color(0.28f, 0.32f, 0.36f),
-                radius: 4);
-        }
-
-        private void AddHeaderCol(string title, float width, TextAnchor align = TextAnchor.MiddleLeft)
-        {
-            var t = FarmUiFactory.CreateText(_tableHeaderContainer!, title, 13, FontStyle.Bold, TextDark, align, preferredHeight: 36f);
-            var le = t.GetComponent<LayoutElement>();
-            if (width > 0f) { le.preferredWidth = width; le.minWidth = width; le.flexibleWidth = 0f; }
-            else { le.flexibleWidth = 1f; }
-        }
-
-        private GameObject CreateTableRow(string name, bool selected, int idx, Action? onClick = null)
-        {
-            Color bg = selected ? BgRowSelected : ((idx % 2 == 0) ? BgRowEven : BgRowOdd);
-            var row = FarmUiFactory.CreateRoundedPanel(name, _tableContentContainer!, bg, null, radius: 6);
-            var le = row.AddComponent<LayoutElement>();
-            le.preferredHeight = 46f; le.minHeight = 46f; le.flexibleHeight = 0f;
-            var hlg = row.AddComponent<HorizontalLayoutGroup>();
-            hlg.padding = new RectOffset(14, 14, 0, 0); hlg.spacing = 8f;
-            hlg.childControlWidth = true; hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = false; hlg.childForceExpandHeight = false;
-            hlg.childAlignment = TextAnchor.MiddleLeft;
-
-            if (onClick != null)
+            for (int i = 0; i < farms.Count; i++)
             {
-                var btn = row.AddComponent<Button>();
-                btn.targetGraphic = row.GetComponent<Image>();
-                btn.onClick.AddListener(() => onClick());
+                var f = farms[i];
+                string id = "farm:" + i;
+                if (i == _selectedFarmIndex) selectedId = id;
+                var row = NewRow(id, pick: true);
+                row.Index = i;
+                row.Set(0, f.BusinessName);
+                row.Set(1, GameBusinessTypeRegistrar.GetLocalizedDisplayName());
+                row.Set(2, string.IsNullOrEmpty(f.Neighborhood) ? "-" : FormatNeighborhood(f.Neighborhood));
+                row.Set(3, $"{f.Stations.Count} / {f.AssignedStaffCount}", f.Stations.Count);
+                row.Set(4, $"${f.TodayKpi.EstimatedOutputValue:N0}", f.TodayKpi.EstimatedOutputValue, RloCellTone.Green);
+                row.Set(5, f.IsTemporarilyClosed ? "ปิดชั่วคราว" : "เปิดดำเนินการ",
+                    f.IsTemporarilyClosed ? RloCellTone.Red : RloCellTone.Green);
             }
-            return row;
         }
 
-        private static void AddRowCell(Transform row, string text, float width, Color color, FontStyle style = FontStyle.Normal, TextAnchor align = TextAnchor.MiddleLeft)
+        private void BuildCropsRows(FarmFacilityData? farm, ref string? selectedId)
         {
-            var t = FarmUiFactory.CreateText(row, text, 13, style, color, align, preferredHeight: 36f);
-            var le = t.GetComponent<LayoutElement>();
-            if (width > 0f) { le.preferredWidth = width; le.minWidth = width; le.flexibleWidth = 0f; }
-            else { le.flexibleWidth = 1f; }
-        }
-
-        private void RenderEmptyMessage(string msg)
-        {
-            var row = FarmUiFactory.CreatePanel("EmptyMsg", _tableContentContainer!, new Color(0f, 0f, 0f, 0f));
-            row.AddComponent<LayoutElement>().preferredHeight = 48f;
-            FarmUiFactory.CreateText(row.transform, msg, 14, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft);
-        }
-
-        private void RenderOverviewTable(System.Collections.Generic.List<FarmFacilityData> farms)
-        {
-            AddHeaderCol("ธุรกิจฟาร์ม", 260f);
-            AddHeaderCol("ประเภท", 170f);
-            AddHeaderCol("ย่าน", 140f);
-            AddHeaderCol("อุปกรณ์ / พนักงาน", 140f, TextAnchor.MiddleCenter);
-            AddHeaderCol("ผลผลิตวันนี้", 130f, TextAnchor.MiddleRight);
-            AddHeaderCol("สถานะ", -1f, TextAnchor.MiddleRight);
-
-            if (farms.Count == 0)
+            if (farm == null) return;
+            foreach (var st in farm.Stations.Where(s => s.Kind == StationKind.CropStation || s.Kind == StationKind.OrchardStation))
             {
-                RenderEmptyMessage("คุณยังไม่มีธุรกิจฟาร์มที่เปิดดำเนินการ — เช่าโกดังแล้วเปิดกิจการฟาร์มเพื่อเริ่มต้น");
+                string id = "st:" + st.InstanceId;
+                if (_selectedStationId == st.InstanceId) selectedId = id;
+                var row = NewRow(id, pick: true);
+                row.Set(0, FormatEquipmentName(st.EquipmentId));
+                row.Set(1, string.IsNullOrEmpty(st.SelectedCropId) ? "-" : FormatCropName(st.SelectedCropId));
+                row.Set(2, FormatQuality(st.CurrentQuality), RloCellTone.Green);
+                row.Set(3, $"{st.Condition:F0}%", st.Condition, st.Condition < 40f ? RloCellTone.Red : RloCellTone.Plain);
+                row.Set(4, FormatStatusNote(st.StatusNote));
+            }
+        }
+
+        private void BuildLivestockRows(FarmFacilityData? farm, ref string? selectedId)
+        {
+            if (farm == null) return;
+            foreach (var st in farm.Stations.Where(s => s.Kind == StationKind.LivestockPen))
+            {
+                string id = "st:" + st.InstanceId;
+                if (_selectedStationId == st.InstanceId) selectedId = id;
+                var row = NewRow(id, pick: true);
+                row.Set(0, FormatEquipmentName(st.EquipmentId));
+                row.Set(1, $"{st.AnimalCount}x {(string.IsNullOrEmpty(st.AnimalTypeId) ? "ว่าง" : FormatAnimalName(st.AnimalTypeId))}");
+                row.Set(2, $"{st.AnimalHealth:F0}%", st.AnimalHealth, st.AnimalHealth >= 70f ? RloCellTone.Green : RloCellTone.Yellow);
+                row.Set(3, $"{st.PenCleanliness:F0}%", st.PenCleanliness, st.PenCleanliness < 50f ? RloCellTone.Red : RloCellTone.Plain);
+                row.Set(4, FormatStatusNote(st.StatusNote));
+            }
+        }
+
+        private void BuildProcessingRows(FarmFacilityData? farm, ref string? selectedId)
+        {
+            if (farm == null) return;
+            foreach (var st in farm.Stations.Where(s => s.Kind == StationKind.ProcessingMachine))
+            {
+                string id = "st:" + st.InstanceId;
+                if (_selectedStationId == st.InstanceId) selectedId = id;
+                var row = NewRow(id, pick: true);
+                row.Set(0, FormatEquipmentName(st.EquipmentId));
+                row.Set(1, string.IsNullOrEmpty(st.SelectedRecipeId) ? "-" : FormatRecipeName(st.SelectedRecipeId));
+                row.Set(2, $"{st.Condition:F0}%", st.Condition, st.Condition < 40f ? RloCellTone.Red : RloCellTone.Plain);
+                row.Set(3, FormatStatusNote(st.StatusNote));
+            }
+        }
+
+        private void BuildBiosecurityRows(FarmFacilityData? farm, ref string? selectedId)
+        {
+            if (farm == null) return;
+            foreach (var st in farm.Stations.Where(s => s.ActiveIssue != BiosecurityIssueType.None))
+            {
+                string id = "st:" + st.InstanceId;
+                if (_selectedStationId == st.InstanceId) selectedId = id;
+                var row = NewRow(id, pick: true);
+                row.Set(0, FormatEquipmentName(st.EquipmentId));
+                row.Set(1, FormatBiosecurityIssue(st.ActiveIssue), RloCellTone.Red);
+                row.Set(2, $"{st.IssueSeverity:F0}%", st.IssueSeverity, RloCellTone.Red);
+                row.Set(3, "คลิกแถวแล้วกดพ่นยากำจัดศัตรูพืชทางซ้าย");
+            }
+        }
+
+        private void BuildStaffAndStockRows(FarmFacilityData? farm)
+        {
+            if (farm == null) return;
+
+            // 0. Farm Delivery Vehicles & Clickable Destination Warehouses
+            var vehicles = _coordinator!.World.GetFarmVehicles(farm.AddressKey);
+            foreach (var v in vehicles)
+            {
+                var vRow = NewRow("veh:" + v.VehicleId, pick: false);
+                string srcTag = v.IsFromSlot ? "ช่องรถโกดัง" : "จอดที่ฟาร์ม";
+                string drvText = !string.IsNullOrWhiteSpace(v.AssignedDriverName)
+                    ? $"คนขับ: {v.AssignedDriverName} ({(v.IsDriverWorkingNow ? "เข้ากะอยู่" : "นอกกะ")})"
+                    : "รอคนขับประจำฟาร์มเข้ากะ";
+                vRow.Set(0, $"[รถขนส่ง: {srcTag}] {(string.IsNullOrWhiteSpace(v.VehicleTypeName) ? v.VehicleId : FormatGameKey(v.VehicleTypeName))}");
+                vRow.Set(1, $"จุ {v.MaxCargoBoxes} กล่อง/รอบ • {drvText}",
+                    v.IsDriverWorkingNow ? RloCellTone.Green : RloCellTone.Yellow);
+            }
+
+            var warehouses = _coordinator.World.GetPlayerDestinationWarehouses();
+            foreach (var wh in warehouses)
+            {
+                bool isSelected = string.Equals(wh.AddressKey, farm.DestinationWarehouseAddressKey, StringComparison.OrdinalIgnoreCase);
+                var wRow = NewRow("wh:" + wh.AddressKey, pick: true);
+                wRow.Set(0, $"[โกดังปลายทาง] {wh.BusinessName} ({FormatNeighborhood(wh.Neighborhood)})");
+                wRow.Set(1, isSelected
+                        ? $"ปลายทางปัจจุบัน • ชั้นวาง {wh.StorageShelfCount}"
+                        : $"คลิกเพื่อเลือกส่งไปโกดังนี้ • ชั้นวาง {wh.StorageShelfCount}",
+                    isSelected ? RloCellTone.Green : RloCellTone.Plain);
+            }
+
+            bool isExportSelected = FarmWarehouseDispatchService.IsImporterExportDestination(farm.DestinationWarehouseAddressKey);
+            var expRow = NewRow("wh:" + FarmWarehouseDispatchService.ImporterExportAddressKey, pick: true);
+            expRow.Set(0, $"[ปลายทางขายส่ง] {FarmWarehouseDispatchService.ImporterExportDisplayName}");
+            expRow.Set(1, isExportSelected
+                    ? "ปลายทางปัจจุบัน • ขายส่งอัตโนมัติรับเงินสด"
+                    : "คลิกเพื่อส่งไปขายที่ Import/Export (รับเงินราคาส่งทันที)",
+                isExportSelected ? RloCellTone.Green : RloCellTone.Plain);
+
+            var staff = _coordinator.World.GetEmployeesAtAddress(farm.AddressKey);
+            foreach (var e in staff)
+            {
+                var row = NewRow("emp:" + e.EmployeeId, pick: false);
+                float cap = FarmSimulationCoordinator.ComputeWorkerStationCapacity(e.PrimarySkillPct);
+                row.Set(0, $"[พนักงาน] {e.FullName} ({FormatSkillName(e.PrimarySkillName)})");
+                row.Set(1, $"ดูแลได้ {cap:F1} เครื่อง • ${e.HourlyWage:F0}/ชม. • {e.AssignedWeeklyHours} ชม./สัปดาห์ • {(e.IsWorkingNow ? "เข้ากะอยู่" : "นอกกะ")}",
+                    e.IsWorkingNow ? RloCellTone.Green : RloCellTone.Plain);
+            }
+
+            int stockIndex = 0;
+            var seenItemIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void AddStockItem(string categoryTag, string? itemId)
+            {
+                if (string.IsNullOrWhiteSpace(itemId) || !seenItemIds.Add(itemId!))
+                    return;
+
+                int qty = _coordinator!.World.GetPhysicalItemStock(farm.AddressKey, itemId!);
+                var row = NewRow("stk:" + stockIndex++, pick: false);
+                row.Set(0, $"[คลังจริง: {categoryTag}] {FormatItemName(itemId!)}");
+                row.Set(1, $"{qty} ชิ้น", qty > 0 ? RloCellTone.Green : RloCellTone.Plain);
+            }
+
+            // 1. Seeds, Saplings & Spores (all configured crops)
+            foreach (var crop in _coordinator.Config.Crops)
+            {
+                AddStockItem("เมล็ดพันธุ์", crop.SeedItemId);
+            }
+
+            // 2. Core Farm Supplies & Consumables
+            var coreSupplies = new[]
+            {
+                CropSimulationService.WaterItemId,
+                CropSimulationService.NutrientItemId,
+                CropSimulationService.FertilizerItemId,
+                PestAndDiseaseService.PestControlItemId,
+                "agrifarm:itemname_poultryfeed",
+                "ba:itemname_cornkernels",
+                "agrifarm:itemname_livestockfeed",
+                "agrifarm:itemname_pigfeed",
+                "agrifarm:itemname_emptybottle",
+                "agrifarm:itemname_eggcartonempty"
+            };
+            foreach (var supplyId in coreSupplies)
+            {
+                AddStockItem("วัตถุดิบ", supplyId);
+            }
+            foreach (var animal in _coordinator.Config.Animals)
+            {
+                if (animal.FeedItemIds == null) continue;
+                foreach (var feedId in animal.FeedItemIds)
+                    AddStockItem("วัตถุดิบ", feedId);
+            }
+
+            // 3. Fresh Produce & Livestock Outputs
+            foreach (var crop in _coordinator.Config.Crops)
+            {
+                AddStockItem("ผลผลิต", crop.OutputItemId);
+            }
+            foreach (var animal in _coordinator.Config.Animals)
+            {
+                AddStockItem("ผลผลิต", animal.OutputItemId);
+                AddStockItem("ผลผลิต", animal.ByproductItemId);
+            }
+
+            // 4. Processing Inputs / Intermediates / Finished Goods
+            foreach (var recipe in _coordinator.Config.Recipes)
+            {
+                if (recipe.Inputs != null)
+                {
+                    foreach (var inp in recipe.Inputs)
+                        AddStockItem("วัตถุดิบ", inp.ItemId);
+                }
+                AddStockItem("แปรรูป", recipe.OutputItemId);
+                AddStockItem("แปรรูป", recipe.ByproductItemId);
+            }
+        }
+
+        private void BuildMarketRows(FarmSaveData save)
+        {
+            _coordinator!.Competitors.EnsureInitialized(save, TimeHelper.CurrentDay);
+            if (save.Competitors.Count == 0)
+            {
+                var empty = NewRow("comp:none", pick: false);
+                empty.Set(0, "ยังไม่มีคู่แข่งเกษตรเปิดกิจการในเมือง");
+                empty.Set(1, "—");
+                empty.Set(2, "—");
+                empty.Set(3, "คู่แข่งจะเริ่มทยอยเปิดฟาร์มและฟาร์มเลี้ยงสัตว์เมื่อคุณเล่นต่อไป", RloCellTone.Plain);
                 return;
             }
 
-            for (int i = 0; i < farms.Count; i++)
-            {
-                int idx = i;
-                var f = farms[i];
-                bool sel = idx == _selectedFarmIndex;
-                Color txt = sel ? TextDark : Color.white;
-                var row = CreateTableRow("Farm_" + i, sel, i, () => { _selectedFarmIndex = idx; _selectedStationId = null; RefreshView(); });
-                AddRowCell(row.transform, f.BusinessName, 260f, txt, FontStyle.Bold);
-                AddRowCell(row.transform, f.Kind.ToString(), 170f, sel ? TextDarkMuted : new Color(0.84f, 0.88f, 0.92f));
-                AddRowCell(row.transform, string.IsNullOrEmpty(f.Neighborhood) ? "-" : f.Neighborhood, 140f, txt);
-                AddRowCell(row.transform, $"{f.Stations.Count} / {f.AssignedStaffCount}", 140f, txt, FontStyle.Normal, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, $"${f.TodayKpi.EstimatedOutputValue:N0}", 130f, sel ? BtnGreen : FarmUiFactory.TextSuccess, FontStyle.Bold, TextAnchor.MiddleRight);
-                AddRowCell(row.transform, f.IsTemporarilyClosed ? "ปิดชั่วคราว" : "เปิดดำเนินการ", -1f, sel ? TextDark : FarmUiFactory.TextSuccess, FontStyle.Bold, TextAnchor.MiddleRight);
-            }
-        }
-
-        private void RenderCropsTable(FarmFacilityData? farm)
-        {
-            AddHeaderCol("สถานีปลูก", 210f);
-            AddHeaderCol("ชนิดพืช", 140f);
-            AddHeaderCol("คุณภาพ", 100f, TextAnchor.MiddleCenter);
-            AddHeaderCol("สภาพ", 85f, TextAnchor.MiddleCenter);
-            AddHeaderCol("สถานะการทำงาน", -1f);
-
-            var list = farm?.Stations.Where(s => s.Kind == StationKind.CropStation || s.Kind == StationKind.OrchardStation).ToList();
-            if (list == null || list.Count == 0) { RenderEmptyMessage("ยังไม่มีชั้นปลูกไฮโดรโปนิกส์หรือกระบะสวนผลไม้วางในฟาร์มนี้"); return; }
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var st = list[i];
-                bool sel = _selectedStationId == st.InstanceId;
-                Color txt = sel ? TextDark : Color.white;
-                string id = st.InstanceId;
-                var row = CreateTableRow("Crop_" + id, sel, i, () => { _selectedStationId = id; RefreshView(); });
-                AddRowCell(row.transform, st.EquipmentId, 210f, txt, FontStyle.Bold);
-                AddRowCell(row.transform, string.IsNullOrEmpty(st.SelectedCropId) ? "-" : st.SelectedCropId, 140f, txt);
-                AddRowCell(row.transform, st.CurrentQuality.ToString(), 100f, sel ? BtnGreen : FarmUiFactory.TextSuccess, FontStyle.Bold, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, $"{st.Condition:F0}%", 85f, txt, FontStyle.Normal, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, st.StatusNote, -1f, sel ? TextDarkMuted : new Color(0.84f, 0.88f, 0.92f));
-            }
-        }
-
-        private void RenderLivestockTable(FarmFacilityData? farm)
-        {
-            AddHeaderCol("คอกสัตว์", 200f);
-            AddHeaderCol("สัตว์ในคอก", 160f);
-            AddHeaderCol("สุขภาพ", 95f, TextAnchor.MiddleCenter);
-            AddHeaderCol("ความสะอาด", 95f, TextAnchor.MiddleCenter);
-            AddHeaderCol("สถานะ", -1f);
-
-            var list = farm?.Stations.Where(s => s.Kind == StationKind.LivestockPen).ToList();
-            if (list == null || list.Count == 0) { RenderEmptyMessage("ยังไม่มีคอกสัตว์วางในฟาร์มนี้"); return; }
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var st = list[i];
-                bool sel = _selectedStationId == st.InstanceId;
-                Color txt = sel ? TextDark : Color.white;
-                string id = st.InstanceId;
-                var row = CreateTableRow("Pen_" + id, sel, i, () => { _selectedStationId = id; RefreshView(); });
-                AddRowCell(row.transform, st.EquipmentId, 200f, txt, FontStyle.Bold);
-                AddRowCell(row.transform, $"{st.AnimalCount}x {(string.IsNullOrEmpty(st.AnimalTypeId) ? "ว่าง" : st.AnimalTypeId)}", 160f, txt);
-                AddRowCell(row.transform, $"{st.AnimalHealth:F0}%", 95f, sel ? BtnGreen : FarmUiFactory.TextSuccess, FontStyle.Bold, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, $"{st.PenCleanliness:F0}%", 95f, txt, FontStyle.Normal, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, st.StatusNote, -1f, sel ? TextDarkMuted : new Color(0.84f, 0.88f, 0.92f));
-            }
-        }
-
-        private void RenderProcessingTable(FarmFacilityData? farm)
-        {
-            AddHeaderCol("เครื่องจักรแปรรูป", 220f);
-            AddHeaderCol("สูตรผลิต", 170f);
-            AddHeaderCol("สภาพ", 85f, TextAnchor.MiddleCenter);
-            AddHeaderCol("สถานะการผลิต", -1f);
-
-            var list = farm?.Stations.Where(s => s.Kind == StationKind.ProcessingMachine).ToList();
-            if (list == null || list.Count == 0) { RenderEmptyMessage("ยังไม่มีเครื่องจักรแปรรูปหรือถังหมักปุ๋ยวางในฟาร์มนี้"); return; }
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var st = list[i];
-                bool sel = _selectedStationId == st.InstanceId;
-                Color txt = sel ? TextDark : Color.white;
-                string id = st.InstanceId;
-                var row = CreateTableRow("Mach_" + id, sel, i, () => { _selectedStationId = id; RefreshView(); });
-                AddRowCell(row.transform, st.EquipmentId, 220f, txt, FontStyle.Bold);
-                AddRowCell(row.transform, string.IsNullOrEmpty(st.SelectedRecipeId) ? "-" : st.SelectedRecipeId, 170f, txt);
-                AddRowCell(row.transform, $"{st.Condition:F0}%", 85f, txt, FontStyle.Normal, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, st.StatusNote, -1f, sel ? TextDarkMuted : new Color(0.84f, 0.88f, 0.92f));
-            }
-        }
-
-        private void RenderBiosecurityTable(FarmFacilityData? farm)
-        {
-            AddHeaderCol("สถานีที่พบปัญหา", 220f);
-            AddHeaderCol("ชนิดศัตรูพืช / โรค", 190f);
-            AddHeaderCol("ความรุนแรง", 110f, TextAnchor.MiddleCenter);
-            AddHeaderCol("การแก้ไข", -1f);
-
-            var list = farm?.Stations.Where(s => s.ActiveIssue != BiosecurityIssueType.None).ToList();
-            if (list == null || list.Count == 0) { RenderEmptyMessage("ไม่พบปัญหาโรคพืช แมลงศัตรูพืช หรือโรคสัตว์ในขณะนี้"); return; }
-
-            for (int i = 0; i < list.Count; i++)
-            {
-                var st = list[i];
-                bool sel = _selectedStationId == st.InstanceId;
-                Color txt = sel ? TextDark : Color.white;
-                string id = st.InstanceId;
-                var row = CreateTableRow("Bio_" + id, sel, i, () => { _selectedStationId = id; RefreshView(); });
-                AddRowCell(row.transform, st.EquipmentId, 220f, txt, FontStyle.Bold);
-                AddRowCell(row.transform, st.ActiveIssue.ToString(), 190f, BtnRed, FontStyle.Bold);
-                AddRowCell(row.transform, $"{st.IssueSeverity:F0}%", 110f, txt, FontStyle.Normal, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, "คลิกแถวแล้วกดพ่นยากำจัดศัตรูพืชทางซ้าย", -1f, sel ? TextDarkMuted : new Color(0.84f, 0.88f, 0.92f));
-            }
-        }
-
-        private void RenderStaffAndStockTable(FarmFacilityData? farm)
-        {
-            AddHeaderCol("รายการ (พนักงาน / สินค้าคงคลังจริง)", 340f);
-            AddHeaderCol("รายละเอียด / จำนวนคงเหลือ", -1f, TextAnchor.MiddleRight);
-
-            if (farm == null) { RenderEmptyMessage("ยังไม่มีธุรกิจฟาร์ม"); return; }
-
-            int idx = 0;
-            var staff = _coordinator!.World.GetEmployeesAtAddress(farm.AddressKey);
-            foreach (var e in staff)
-            {
-                var row = CreateTableRow("Emp_" + e.EmployeeId, false, idx++);
-                AddRowCell(row.transform, $"[พนักงาน] {e.FullName} ({e.PrimarySkillName})", 340f, Color.white, FontStyle.Bold);
-                AddRowCell(row.transform, $"${e.HourlyWage:F0}/ชม. • {e.AssignedWeeklyHours} ชม./สัปดาห์ • {(e.IsWorkingNow ? "เข้ากะอยู่" : "นอกกะ")}", -1f, e.IsWorkingNow ? FarmUiFactory.TextSuccess : new Color(0.84f, 0.88f, 0.92f), FontStyle.Normal, TextAnchor.MiddleRight);
-            }
-
-            var stockKeys = new[]
-            {
-                ("น้ำ (Water)", CropSimulationService.WaterItemId),
-                ("สารละลายธาตุอาหาร", CropSimulationService.NutrientItemId),
-                ("ปุ๋ยอินทรีย์", CropSimulationService.FertilizerItemId),
-                ("อาหารไก่", "agrifarm:itemname_poultryfeed"),
-                ("อาหารปศุสัตว์", "agrifarm:itemname_livestockfeed"),
-                ("น้ำยากำจัดศัตรูพืช", PestAndDiseaseService.PestControlItemId),
-                ("ขวดแก้วเปล่า", "agrifarm:itemname_emptybottle"),
-                ("ผักสลัดสด", "ba:itemname_lettuce"),
-                ("มะเขือเทศสด", "ba:itemname_tomato"),
-                ("ไข่ไก่สด", "agrifarm:itemname_eggs"),
-                ("นมสด / นมขวด", "ba:itemname_milk"),
-                ("นมพาสเจอร์ไรซ์บรรจุขวด", "agrifarm:itemname_bottledmilk"),
-                ("มูลสัตว์", "agrifarm:itemname_manure")
-            };
-            foreach (var (label, id) in stockKeys)
-            {
-                int qty = _coordinator.World.GetPhysicalItemStock(farm.AddressKey, id);
-                var row = CreateTableRow("Stk_" + idx, false, idx++);
-                AddRowCell(row.transform, $"[คลังจริง] {label}", 340f, Color.white);
-                AddRowCell(row.transform, $"{qty} ชิ้น", -1f, qty > 0 ? FarmUiFactory.TextSuccess : new Color(0.75f, 0.80f, 0.85f), FontStyle.Bold, TextAnchor.MiddleRight);
-            }
-        }
-
-        private void RenderMarketAndRivalsTable(FarmSaveData save)
-        {
-            _coordinator!.Competitors.EnsureInitialized(save, TimeHelper.CurrentDay);
-            AddHeaderCol("บริษัทคู่แข่ง [Simulated] / สินค้าตลาด", 300f);
-            AddHeaderCol("ราคาตลาด", 120f, TextAnchor.MiddleRight);
-            AddHeaderCol("ส่วนแบ่งตลาด", 130f, TextAnchor.MiddleCenter);
-            AddHeaderCol("สถานะ / ข้อมูลตลาด", -1f, TextAnchor.MiddleRight);
-
-            int idx = 0;
             foreach (var c in save.Competitors)
             {
-                var row = CreateTableRow("Comp_" + c.CompanyId, false, idx++);
-                AddRowCell(row.transform, $"[Simulated] {c.CompanyName} ({c.PrimaryProductName})", 300f, Color.white, FontStyle.Bold);
-                AddRowCell(row.transform, $"${c.SellingPrice:F2}", 120f, FarmUiFactory.TextGold, FontStyle.Bold, TextAnchor.MiddleRight);
-                AddRowCell(row.transform, $"{c.MarketSharePct:F1}%", 130f, FarmUiFactory.AccentCyan, FontStyle.Bold, TextAnchor.MiddleCenter);
-                AddRowCell(row.transform, $"{c.ProductQuality} • {c.LifecycleStatus} (Cap {c.DailyProductionCapacity}/วัน)", -1f, c.LifecycleStatus == CompetitorLifecycleStatus.Closed ? BtnRed : new Color(0.84f, 0.88f, 0.92f), FontStyle.Normal, TextAnchor.MiddleRight);
+                var row = NewRow("comp:" + c.CompanyId, pick: false);
+                string locTag = c.IsVisiblySimulated && !string.IsNullOrWhiteSpace(c.AddressDisplay)
+                    ? $"[เปิดจริง: {c.AddressDisplay}]"
+                    : "[จำลอง]";
+                row.Set(0, $"{locTag} {c.CompanyName} ({c.PrimaryProductName})");
+                row.Set(1, $"${c.SellingPrice:F2}", c.SellingPrice);
+                row.Set(2, $"{c.MarketSharePct:F1}%", c.MarketSharePct);
+                string ownerPart = !string.IsNullOrWhiteSpace(c.OwnerRivalName) ? $" • {c.OwnerRivalName}" : string.Empty;
+                row.Set(3, $"{c.BusinessType}{ownerPart} • {FormatLifecycleStatus(c.LifecycleStatus)} (กำลังผลิต {c.DailyProductionCapacity}/วัน)",
+                    c.LifecycleStatus == CompetitorLifecycleStatus.Closed ? RloCellTone.Red : (c.IsVisiblySimulated ? RloCellTone.Green : RloCellTone.Plain));
             }
+        }
+
+        // ---------------- THAI LOCALIZATION HELPERS ----------------
+
+        private static string FormatGameKey(string? key)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return "-";
+            var resolved = ModLoc.Get(key!);
+            return string.IsNullOrWhiteSpace(resolved) ? key! : resolved;
+        }
+
+        private static string FormatItemName(string? itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return "-";
+            var loc = ModLoc.Get(itemId!);
+            if (!string.IsNullOrWhiteSpace(loc) && !string.Equals(loc, itemId, StringComparison.OrdinalIgnoreCase))
+                return loc;
+
+            return itemId!.ToLowerInvariant() switch
+            {
+                "ba:itemname_water" => "น้ำ (Water)",
+                "ba:itemname_lettuceseeds" => "เมล็ดผักสลัด",
+                "ba:itemname_tomatoseeds" => "เมล็ดมะเขือเทศ",
+                "ba:itemname_appleseeds" => "เมล็ด / ต้นกล้าแอปเปิล",
+                "ba:itemname_bananaseeds" => "เมล็ด / ต้นกล้ากล้วย",
+                "ba:itemname_cornkernels" => "เมล็ดข้าวโพด",
+                "ba:itemname_lettuce" => "ผักสลัดสด",
+                "ba:itemname_tomato" => "มะเขือเทศสด",
+                "ba:itemname_pepper" => "พริกหวานสด",
+                "ba:itemname_apple" => "แอปเปิลสด",
+                "ba:itemname_banana" => "กล้วยสด",
+                "ba:itemname_grapes" => "องุ่นสด",
+                "ba:itemname_milk" => "นมสด",
+                "ba:itemname_groundbeef" => "เนื้อวัวบด",
+                "ba:itemname_cheese" => "ชีส",
+                "ba:itemname_tomatopaste" => "ซอสมะเขือเทศ",
+                _ => itemId!
+            };
+        }
+
+        private static string FormatNeighborhood(string? neighborhoodKey)
+        {
+            if (string.IsNullOrWhiteSpace(neighborhoodKey)) return "-";
+            var loc = FormatGameKey(neighborhoodKey);
+            if (!string.Equals(loc, neighborhoodKey, StringComparison.OrdinalIgnoreCase))
+                return loc;
+
+            return neighborhoodKey!.ToLowerInvariant() switch
+            {
+                "ba:neighborhood_lowermanhattan" => "แมนฮัตตันตอนล่าง",
+                "ba:neighborhood_garmentdistrict" => "ย่านการ์เมนต์",
+                "ba:neighborhood_hellskitchen" => "เฮลส์คิทเชน",
+                "ba:neighborhood_midtown" => "มิดทาวน์",
+                "ba:neighborhood_murrayhill" => "เมอร์เรย์ฮิลล์",
+                "ba:neighborhood_industrycity" => "อินดัสทรีซิตี้",
+                _ => neighborhoodKey!
+            };
+        }
+
+        private static string FormatSkillName(string? skillKey)
+        {
+            if (string.IsNullOrWhiteSpace(skillKey)) return "ไม่ระบุทักษะ";
+            var loc = FormatGameKey(skillKey);
+            if (!string.Equals(loc, skillKey, StringComparison.OrdinalIgnoreCase))
+                return loc;
+
+            return skillKey!.ToLowerInvariant() switch
+            {
+                "ba:skill_factoryworker" => "พนักงานโรงงาน",
+                "ba:skill_warehouseworker" => "พนักงานคลังสินค้า",
+                _ => skillKey!
+            };
+        }
+
+        private static string FormatEquipmentName(string? equipmentId)
+        {
+            if (string.IsNullOrWhiteSpace(equipmentId)) return "-";
+            string itemKey = GameEquipmentRegistrar.GetEquipmentItemName(equipmentId!);
+            var loc = ModLoc.Get(itemKey);
+            if (!string.IsNullOrWhiteSpace(loc) && !string.Equals(loc, itemKey, StringComparison.OrdinalIgnoreCase))
+                return loc;
+
+            return equipmentId!;
+        }
+
+        private static string FormatCropName(string? cropId)
+        {
+            if (string.IsNullOrWhiteSpace(cropId)) return "-";
+            return cropId!.ToLowerInvariant() switch
+            {
+                "lettuce" => "ผักสลัด",
+                "spinach" => "ผักโขม",
+                "tomato" => "มะเขือเทศ",
+                "cucumber" => "แตงกวา",
+                "strawberry" => "สตรอว์เบอร์รี",
+                "bell_pepper" => "พริกหวาน",
+                "basil" => "โหระพา",
+                "mushroom" => "เห็ด",
+                "apple_tree" => "ต้นแอปเปิล",
+                "orange_tree" => "ต้นส้ม",
+                "banana_tree" => "ต้นกล้วย",
+                "grape_vine" => "องุ่น",
+                "lemon_tree" => "ต้นมะนาว",
+                "mango_tree" => "ต้นมะม่วง",
+                _ => cropId!
+            };
+        }
+
+        private static string FormatAnimalName(string? animalId)
+        {
+            if (string.IsNullOrWhiteSpace(animalId)) return "-";
+            return animalId!.ToLowerInvariant() switch
+            {
+                "chicken" => "ไก่ไข่",
+                "dairy_cow" => "โคนม",
+                "meat_cow" => "โคเนื้อ",
+                "pig" => "หมู",
+                "goat" => "แพะนม",
+                "sheep" => "แกะ",
+                _ => animalId!
+            };
+        }
+
+        private static string FormatRecipeName(string? recipeId)
+        {
+            if (string.IsNullOrWhiteSpace(recipeId)) return "-";
+            return recipeId!.ToLowerInvariant() switch
+            {
+                "bottled_milk" => "นมพาสเจอร์ไรซ์บรรจุขวด",
+                "artisan_cheese" => "ชีสฟาร์มเฮาส์",
+                "farm_yogurt" => "โยเกิร์ตฟาร์มสด",
+                "apple_juice" => "น้ำแอปเปิลสกัดเย็น",
+                "orange_juice" => "น้ำส้มสกัดเย็น",
+                "grape_juice" => "น้ำองุ่นคั้นสด",
+                "tomato_sauce" => "ซอสมะเขือเทศโฮมเมด",
+                "packed_vegetables" => "ผักสดแพ็กกล่อง",
+                "packed_fruit" => "ผลไม้สดแพ็กกล่อง",
+                "egg_carton_pack" => "ไข่ไก่แพ็กแผง",
+                "packed_beef" => "เนื้อวัวชำแหละแพ็กสุญญากาศ",
+                "packed_pork" => "เนื้อหมูชำแหละแพ็กสุญญากาศ",
+                "wool_yarn" => "เส้นด้ายขนแกะ",
+                "organic_compost" => "ปุ๋ยอินทรีย์จากมูลสัตว์",
+                "wash_grade_vegetables" => "ขั้นที่ 1: ล้างและคัดเกรดผักสด",
+                "line_pack_washed_veg" => "ขั้นที่ 2: บรรจุกล่องผักล้างแล้ว",
+                "wash_grade_fruit" => "ขั้นที่ 1: ล้างและคัดเกรดผลไม้สด",
+                "line_pack_washed_fruit" => "ขั้นที่ 2: บรรจุกล่องผลไม้ล้างแล้ว",
+                "bulk_pasteurize_milk" => "ขั้นที่ 1: พาสเจอร์ไรซ์น้ำนมดิบ",
+                "line_fill_bottled_milk" => "ขั้นที่ 2: บรรจุขวดนมพาสเจอร์ไรซ์",
+                "line_aged_cheese" => "ขั้นที่ 2: บ่มชีสในถังสแตนเลส",
+                "goat_cheese" => "ชีสนมแพะโฮมเมด",
+                "line_probiotic_yogurt" => "ขั้นที่ 2: หมักโยเกิร์ตโพรไบโอติก",
+                "bulk_press_juice" => "ขั้นที่ 1: คั้นน้ำผลไม้สกัดเย็น",
+                "line_fill_fruit_juice" => "ขั้นที่ 2: บรรจุขวดน้ำผลไม้สด",
+                "grade_clean_eggs" => "ขั้นที่ 1: ล้างและคัดเกรดไข่สด",
+                "line_pack_graded_eggs" => "ขั้นที่ 2: บรรจุแผงไข่อัตโนมัติ",
+                _ => recipeId!
+            };
+        }
+
+        private static string FormatDispatchMode(FarmDispatchMode mode) => mode switch
+        {
+            FarmDispatchMode.KeepProcessingInputs => "เก็บวัตถุดิบแปรรูปไว้ 100%",
+            FarmDispatchMode.ProcessedOnly => "ส่งเฉพาะสินค้าแปรรูป",
+            _ => "ส่งทั้งหมด (สด + แปรรูป)"
+        };
+
+        private static string FormatQuality(ProduceQuality quality) => quality switch
+        {
+            ProduceQuality.Poor => "ต่ำ",
+            ProduceQuality.Normal => "ปกติ",
+            ProduceQuality.Good => "ดี",
+            ProduceQuality.Premium => "พรีเมียม",
+            _ => quality.ToString()
+        };
+
+        private static string FormatStationKind(StationKind kind) => kind switch
+        {
+            StationKind.CropStation => "สถานีปลูกพืช",
+            StationKind.OrchardStation => "สถานีสวนผลไม้",
+            StationKind.LivestockPen => "คอกปศุสัตว์",
+            StationKind.ProcessingMachine => "เครื่องจักรแปรรูป",
+            StationKind.Storage => "คลังเก็บผลผลิต",
+            StationKind.Support => "ระบบสนับสนุน",
+            _ => kind.ToString()
+        };
+
+        private static string FormatWorkState(StationWorkState state) => state switch
+        {
+            StationWorkState.Idle => "ว่าง / รอทำงาน",
+            StationWorkState.WaitingForInputs => "ขาดวัตถุดิบ",
+            StationWorkState.WaitingForStaff => "รอพนักงานเข้ากะ",
+            StationWorkState.Running => "กำลังทำงาน",
+            StationWorkState.ReadyToHarvest => "พร้อมเก็บเกี่ยว",
+            StationWorkState.StorageFull => "ชั้นวางเต็ม",
+            StationWorkState.Broken => "เครื่องเสีย (ต้องซ่อม)",
+            StationWorkState.Disabled => "ปิดใช้งานชั่วคราว",
+            StationWorkState.Infested => "พบโรค/ศัตรูพืช",
+            StationWorkState.MissingConnection => "ขาดการเชื่อมต่อสายการผลิต",
+            _ => state.ToString()
+        };
+
+        private static string FormatBiosecurityIssue(BiosecurityIssueType issue) => issue switch
+        {
+            BiosecurityIssueType.None => "ไม่มีปัญหา",
+            BiosecurityIssueType.Aphids => "เพลี้ยอ่อนระบาด",
+            BiosecurityIssueType.Whiteflies => "แมลงหวี่ขาวระบาด",
+            BiosecurityIssueType.SpiderMites => "ไรแดงระบาด",
+            BiosecurityIssueType.FungalDisease => "โรคเชื้อราในพืช",
+            BiosecurityIssueType.DirtyPen => "คอกสัตว์สกปรก",
+            BiosecurityIssueType.AnimalIllness => "สัตว์ป่วย",
+            BiosecurityIssueType.VentilationFailure => "ระบบระบายอากาศขัดข้อง",
+            BiosecurityIssueType.WaterFailure => "ระบบน้ำขัดข้อง",
+            _ => issue.ToString()
+        };
+
+        private static string FormatLifecycleStatus(CompetitorLifecycleStatus status) => status switch
+        {
+            CompetitorLifecycleStatus.Startup => "เพิ่งเปิดตัว",
+            CompetitorLifecycleStatus.Operating => "เปิดดำเนินการ",
+            CompetitorLifecycleStatus.Growing => "กำลังเติบโต",
+            CompetitorLifecycleStatus.Expanding => "กำลังขยายกิจการ",
+            CompetitorLifecycleStatus.Maturity => "ทรงตัว",
+            CompetitorLifecycleStatus.Downsizing => "ลดขนาดกิจการ",
+            CompetitorLifecycleStatus.Transitioning => "กำลังปรับเปลี่ยน",
+            CompetitorLifecycleStatus.Closed => "ปิดกิจการ",
+            _ => status.ToString()
+        };
+
+        private static string FormatStatusNote(string? note)
+        {
+            if (string.IsNullOrWhiteSpace(note)) return "-";
+            string n = note!.Trim();
+
+            return n switch
+            {
+                "Disabled" => "ปิดใช้งานชั่วคราว",
+                "Broken - Repair required" => "เครื่องเสีย — ต้องซ่อมบำรุง",
+                "No crop selected" => "ยังไม่เลือกชนิดพืช",
+                "Invalid crop config" => "ข้อมูลพืชไม่ถูกต้อง",
+                "Waiting for on-shift staff to plant" => "รอพนักงานเข้ากะมาปลูก",
+                "Insufficient seeds in storage" => "เมล็ดพันธุ์ในคลังไม่พอ",
+                "Water shortage in storage" => "น้ำในคลังไม่พอ",
+                "Water shortage in storage!" => "น้ำในคลังไม่พอ!",
+                "Feed shortage in storage!" => "อาหารสัตว์ในคลังไม่พอ!",
+                "Low Fertilizer" => "ปุ๋ยอินทรีย์ไม่พอ",
+                "Low Nutrients" => "สารละลายธาตุอาหารไม่พอ",
+                "Native storage shelves full - cannot harvest" => "ชั้นวางเต็ม — เก็บเกี่ยวไม่ได้",
+                "Native storage shelves full - cannot collect output" => "ชั้นวางเต็ม — เก็บผลผลิตไม่ได้",
+                "Native storage shelves full - output blocked" => "ชั้นวางเต็ม — จ่ายผลผลิตไม่ได้",
+                "Empty pen - purchase livestock" => "คอกว่าง — กรุณาซื้อสัตว์เข้าคอก",
+                "Requires active Butchery Station for meat output" => "ต้องมีสถานีชำแหละที่ใช้งานได้",
+                "No recipe assigned" => "ยังไม่ได้กำหนดสูตรผลิต",
+                "Waiting for operator to load inputs" => "รอพนักงานเข้ากะเติมวัตถุดิบ",
+                "Paused - awaiting shift operator" => "หยุดชั่วคราว — รอพนักงานเข้ากะ",
+                "Repaired (100%)" => "ซ่อมบำรุงแล้ว (100%)",
+                _ when n.StartsWith("Need ", StringComparison.Ordinal) => n.Replace("Need ", "ต้องการ ").Replace(" in storage", " ในคลัง"),
+                _ when n.StartsWith("Planted ", StringComparison.Ordinal) => "ปลูกแล้ว: " + n.Substring("Planted ".Length),
+                _ when n.StartsWith("Growing ", StringComparison.Ordinal) => "กำลังโต: " + n.Substring("Growing ".Length)
+                    .Replace("[Poor]", "[ต่ำ]").Replace("[Normal]", "[ปกติ]").Replace("[Good]", "[ดี]").Replace("[Premium]", "[พรีเมียม]"),
+                _ when n.StartsWith("Ready to harvest ", StringComparison.Ordinal) => "พร้อมเก็บเกี่ยว: " + n.Substring("Ready to harvest ".Length).Replace("(awaiting staff)", "(รอพนักงาน)"),
+                _ when n.StartsWith("Harvested ", StringComparison.Ordinal) => "เก็บเกี่ยวแล้ว: " + n.Substring("Harvested ".Length)
+                    .Replace("[Poor]", "[ต่ำ]").Replace("[Normal]", "[ปกติ]").Replace("[Good]", "[ดี]").Replace("[Premium]", "[พรีเมียม]"),
+                _ when n.StartsWith("Processing ", StringComparison.Ordinal) => "กำลังแปรรูป: " + n.Substring("Processing ".Length),
+                _ when n.StartsWith("Completed ", StringComparison.Ordinal) => "ผลิตเสร็จแล้ว: " + n.Substring("Completed ".Length),
+                _ when n.StartsWith("Missing ingredients for ", StringComparison.Ordinal) => "ขาดวัตถุดิบสำหรับ: " + n.Substring("Missing ingredients for ".Length),
+                _ when n.StartsWith("Housing ", StringComparison.Ordinal) => "เลี้ยงอยู่: " + n.Substring("Housing ".Length),
+                _ when n.StartsWith("Maturing ", StringComparison.Ordinal) => "กำลังโตเต็มวัย: " + n.Substring("Maturing ".Length),
+                _ when n.StartsWith("Ready to collect from ", StringComparison.Ordinal) => "พร้อมเก็บผลผลิตจาก " + n.Substring("Ready to collect from ".Length).Replace("(awaiting staff)", "(รอพนักงาน)"),
+                _ when n.StartsWith("Collected ", StringComparison.Ordinal) => "เก็บผลผลิตแล้ว: " + n.Substring("Collected ".Length),
+                _ when n.StartsWith("Biosecurity issue: ", StringComparison.Ordinal) => "พบปัญหาชีวภาพ: " + n.Substring("Biosecurity issue: ".Length),
+                _ when n.StartsWith("Treated ", StringComparison.Ordinal) => "กำจัดปัญหาแล้ว: " + n.Substring("Treated ".Length),
+                _ => n
+            };
+        }
+
+        private static string FormatAlertSeverity(FarmAlertSeverity severity) => severity switch
+        {
+            FarmAlertSeverity.Critical => "ด่วน",
+            FarmAlertSeverity.Warning => "คำเตือน",
+            FarmAlertSeverity.Info => "ข้อมูล",
+            _ => severity.ToString()
+        };
+
+        private List<string> FormatAlertLines(FarmFacilityData farm, FarmAlert alert)
+        {
+            var lines = new List<string>();
+            string sev = FormatAlertSeverity(alert.Severity);
+            string id = alert.AlertId ?? string.Empty;
+
+            if (string.Equals(id, "no_storage", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add($"• [{sev}] ยังไม่มีชั้นวางสินค้าหรือตู้แช่เย็น — วาง Pallet / Storage Shelf หรือตู้แช่เย็นในฟาร์มเพื่อเก็บผลผลิต");
+                return lines;
+            }
+
+            if (string.Equals(id, "no_staff", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add($"• [{sev}] ยังไม่มีพนักงานประจำฟาร์มนี้ — กรุณาจ้างพนักงานหรือกด 'เปิดตำแหน่งงาน (RLO)'");
+                return lines;
+            }
+
+            if (string.Equals(id, "dispatch_no_vehicle", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add($"• [{sev}] เปิดส่งผลผลิตไปโกดังไว้ แต่ยังไม่มีรถขนส่งประจำ/จอดที่ฟาร์มนี้");
+                return lines;
+            }
+
+            if (string.Equals(id, "dispatch_no_driver", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add($"• [{sev}] เปิดส่งผลผลิตไปโกดังไว้ แต่ยังไม่มีพนักงานขับรถ (Driver) หรือพนักงานคลังสินค้าเกษตรประจำฟาร์ม");
+                return lines;
+            }
+
+            if (string.Equals(id, "dispatch_dest_full", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add($"• [{sev}] โกดังปลายทาง '{farm.DestinationWarehouseName}' ชั้นวางเต็มแล้ว ไม่สามารถส่งผลผลิตเพิ่มได้");
+                return lines;
+            }
+
+            if (string.Equals(id, "broken_eq", StringComparison.OrdinalIgnoreCase))
+            {
+                float threshold = _coordinator?.Config.Balance.BreakdownConditionThreshold ?? 0f;
+                var broken = farm.Stations.Where(s => s.Condition <= threshold).ToList();
+                if (broken.Count > 0)
+                {
+                    var grouped = broken
+                        .GroupBy(s => FormatEquipmentName(s.EquipmentId))
+                        .Select(g => g.Count() > 1 ? $"{g.Key} x{g.Count()}" : g.Key)
+                        .Take(3);
+                    lines.Add($"• [{sev}] อุปกรณ์เสีย ({broken.Count} เครื่อง) ต้องซ่อม: {string.Join(", ", grouped)}");
+                }
+                else
+                {
+                    lines.Add($"• [{sev}] มีอุปกรณ์เสียที่ต้องซ่อมบำรุง");
+                }
+                return lines;
+            }
+
+            if (string.Equals(id, "missing_connections", StringComparison.OrdinalIgnoreCase))
+            {
+                var disconnected = farm.Stations
+                    .Where(s => s.IsEnabled &&
+                                (s.WorkState == StationWorkState.MissingConnection ||
+                                 !string.IsNullOrEmpty(s.MissingConnectionsSummary)))
+                    .ToList();
+
+                if (disconnected.Count == 0)
+                {
+                    lines.Add($"• [{sev}] มีอุปกรณ์ขาดการเชื่อมต่อสายการผลิต");
+                    return lines;
+                }
+
+                var groups = disconnected
+                    .GroupBy(s => new
+                    {
+                        Name = FormatEquipmentName(s.EquipmentId),
+                        Missing = string.IsNullOrWhiteSpace(s.MissingConnectionsSummary)
+                            ? "อุปกรณ์สนับสนุนรอบข้าง"
+                            : s.MissingConnectionsSummary.Trim()
+                    })
+                    .ToList();
+
+                int shownCount = 0;
+                foreach (var g in groups.Take(3))
+                {
+                    int c = g.Count();
+                    shownCount += c;
+                    string countSuffix = c > 1 ? $" x{c}" : string.Empty;
+                    lines.Add($"• [{sev}] {g.Key.Name}{countSuffix} ขาด: {g.Key.Missing}");
+                }
+
+                int remaining = disconnected.Count - shownCount;
+                if (remaining > 0)
+                {
+                    lines.Add($"• [{sev}] และอีก {remaining} เครื่องที่ยังต่อสายการผลิตไม่ครบ");
+                }
+                return lines;
+            }
+
+            if (id.StartsWith("pest_", StringComparison.OrdinalIgnoreCase) || !string.IsNullOrWhiteSpace(alert.StationInstanceId))
+            {
+                var st = !string.IsNullOrWhiteSpace(alert.StationInstanceId)
+                    ? farm.Stations.FirstOrDefault(s => string.Equals(s.InstanceId, alert.StationInstanceId, StringComparison.OrdinalIgnoreCase))
+                    : null;
+                if (st != null && st.ActiveIssue != BiosecurityIssueType.None)
+                {
+                    lines.Add($"• [{sev}] พบ{FormatBiosecurityIssue(st.ActiveIssue)}ที่ {FormatEquipmentName(st.EquipmentId)} — ไปแท็บ 'ชีวภาพ' เพื่อพ่นยาหรือทำความสะอาด");
+                    return lines;
+                }
+            }
+
+            lines.Add($"• [{sev}] {alert.Message}");
+            return lines;
         }
     }
 }

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AgricultureExpansion.Integration;
 using AgricultureExpansion.Models;
 
 namespace AgricultureExpansion.Competition
@@ -11,8 +12,9 @@ namespace AgricultureExpansion.Competition
     /// Operates strictly under real economic rules: limited starting capital, premises rent,
     /// employee wages, real resource/utility costs, supply/demand price elasticity, sales-based
     /// market share, expansion, downsizing, product transition, and closure after sustained losses.
-    /// Clearly marked as background-simulated (IsVisiblySimulated = false) because Big Ambitions'
-    /// ModAPI does not expose AI physical 3D furniture placement inside leased warehouses.
+    /// When an IRivalWorldAdapter is present and CompetitorVisibleSimulation is enabled, competitors
+    /// lease real vacant warehouses on the city map under active native Rivals and place physical
+    /// 3D farm/livestock equipment inside.
     /// </summary>
     public sealed class CompetitorAIService
     {
@@ -51,17 +53,21 @@ namespace AgricultureExpansion.Competition
         private static readonly CompetitorArchetype[] Archetypes =
         {
             new("comp_budget_greens", "ValueHarvest Agro", CompetitorProfileType.BudgetProducer, FarmBusinessKind.GreenhouseFarm,
-                "ba:itemname_lettuce", 45000f, 380f, 6, 3, ProduceQuality.Normal, 0.88f),
+                "ba:itemname_lettuce", 45000f, 380f, 6, 2, ProduceQuality.Normal, 0.90f),
             new("comp_premium_berry", "Aurelia Organic Gardens", CompetitorProfileType.PremiumGrower, FarmBusinessKind.HydroponicFarm,
-                "agrifarm:itemname_strawberry", 85000f, 520f, 5, 4, ProduceQuality.Premium, 1.24f),
+                "agrifarm:itemname_strawberry", 85000f, 520f, 5, 3, ProduceQuality.Premium, 1.24f),
             new("comp_hydro_tech", "AeroLeaf Hydroponics", CompetitorProfileType.HydroponicsSpecialist, FarmBusinessKind.HydroponicFarm,
-                "ba:itemname_tomato", 70000f, 480f, 6, 4, ProduceQuality.Good, 1.04f),
-            new("comp_livestock_pro", "MeadowCrest Dairy & Poultry", CompetitorProfileType.LivestockSpecialist, FarmBusinessKind.DairyFarm,
-                "ba:itemname_milk", 95000f, 560f, 5, 4, ProduceQuality.Good, 1.00f),
-            new("comp_integrated_corp", "OmniAgri Foods Group", CompetitorProfileType.IntegratedAgribusiness, FarmBusinessKind.ProcessingFacility,
-                "agrifarm:itemname_bottledmilk", 140000f, 720f, 8, 6, ProduceQuality.Good, 0.98f),
+                "ba:itemname_tomato", 70000f, 480f, 6, 3, ProduceQuality.Good, 1.04f),
+            new("comp_poultry_farm", "SunPeak Poultry Farm", CompetitorProfileType.LivestockSpecialist, FarmBusinessKind.PoultryFarm,
+                "agrifarm:itemname_eggs", 68000f, 440f, 6, 3, ProduceQuality.Good, 0.98f),
+            new("comp_livestock_pro", "MeadowCrest Dairy Farm", CompetitorProfileType.LivestockSpecialist, FarmBusinessKind.DairyFarm,
+                "ba:itemname_milk", 95000f, 560f, 6, 3, ProduceQuality.Good, 1.00f),
+            new("comp_livestock_ranch", "RedBarn Livestock Ranch", CompetitorProfileType.LivestockSpecialist, FarmBusinessKind.LivestockFarm,
+                "ba:itemname_groundbeef", 110000f, 580f, 6, 3, ProduceQuality.Good, 1.02f),
             new("comp_family_farm", "Miller Family Orchard", CompetitorProfileType.LocalFamilyFarm, FarmBusinessKind.Orchard,
-                "ba:itemname_apple", 32000f, 260f, 4, 2, ProduceQuality.Normal, 0.95f)
+                "ba:itemname_apple", 32000f, 260f, 5, 2, ProduceQuality.Normal, 0.95f),
+            new("comp_integrated_corp", "OmniAgri Foods Group", CompetitorProfileType.IntegratedAgribusiness, FarmBusinessKind.ProcessingFacility,
+                "agrifarm:itemname_bottledmilk", 140000f, 720f, 8, 5, ProduceQuality.Good, 0.98f)
         };
 
         private static readonly (string ProductId, string Name, float BasePrice, int BaseDemand, float UnitInputCost)[] TrackedProducts =
@@ -72,15 +78,19 @@ namespace AgricultureExpansion.Competition
             ("ba:itemname_apple", "Bag of Apples", 13.5f, 150, 3.8f),
             ("agrifarm:itemname_eggs", "Fresh Farm Eggs", 13.0f, 170, 3.9f),
             ("ba:itemname_milk", "Milk", 14.0f, 160, 4.5f),
+            ("ba:itemname_groundbeef", "Ground Beef", 18.0f, 150, 5.8f),
+            ("agrifarm:itemname_pork", "Fresh Pork", 16.5f, 140, 5.2f),
             ("agrifarm:itemname_bottledmilk", "Pasteurized Bottled Milk", 19.0f, 140, 6.5f),
             ("agrifarm:itemname_fruitjuice", "Cold-Pressed Fruit Juice", 21.0f, 120, 7.2f)
         };
 
         private readonly FarmConfigDatabase _config;
+        private readonly IRivalWorldAdapter? _rivalWorld;
 
-        public CompetitorAIService(FarmConfigDatabase config)
+        public CompetitorAIService(FarmConfigDatabase config, IRivalWorldAdapter? rivalWorld = null)
         {
             _config = config;
+            _rivalWorld = rivalWorld;
         }
 
         public void EnsureInitialized(FarmSaveData save, int currentDay)
@@ -104,43 +114,163 @@ namespace AgricultureExpansion.Competition
                 }
             }
 
-            if (!_config.CompetitorSettings.EnableCompetitors)
+            // Record baseline day on load/start so neither new games nor loaded old saves
+            // spawn rival farms immediately — rivals gradually open businesses as days pass.
+            if (save.LastCompetitorEntryDay < 0)
+                save.LastCompetitorEntryDay = currentDay;
+
+            ReconcileExistingPhysicalFacilities(save, currentDay);
+        }
+
+        /// <summary>
+        /// Checks only competitors that ALREADY have a leased physical address (e.g., to detect
+        /// player takeovers or vacated buildings). Never leases new warehouses on load.
+        /// </summary>
+        public void ReconcileExistingPhysicalFacilities(FarmSaveData save, int currentDay)
+        {
+            if (_rivalWorld == null || !_rivalWorld.IsAvailable || !_config.CompetitorSettings.EnableCompetitors || !_config.CompetitorSettings.CompetitorVisibleSimulation)
                 return;
 
-            int maxComps = Math.Max(0, Math.Min(_config.CompetitorSettings.MaxCompetitorCompanies, Archetypes.Length));
-            if (save.Competitors.Count == 0 && maxComps > 0)
+            foreach (var comp in save.Competitors)
             {
-                for (int i = 0; i < maxComps; i++)
+                if (comp.LifecycleStatus == CompetitorLifecycleStatus.Closed || string.IsNullOrWhiteSpace(comp.AddressKey))
+                    continue;
+
+                string expectedBizType = GameBusinessTypeRegistrar.GetBusinessTypeName(comp.BusinessType);
+                var status = _rivalWorld.CheckFacilityStatus(comp.AddressKey, expectedBizType);
+
+                if (status == RivalFacilityStatus.ActiveRival)
                 {
-                    var arch = Archetypes[i];
-                    var prod = TrackedProducts.First(p => p.ProductId == arch.DefaultProductId);
-                    var comp = new CompetitorCompanyData
-                    {
-                        CompanyId = arch.Id,
-                        CompanyName = arch.Name,
-                        Profile = arch.Profile,
-                        BusinessType = arch.BusinessType,
-                        PrimaryProductId = prod.ProductId,
-                        PrimaryProductName = prod.Name,
-                        IsVisiblySimulated = false,
-                        StartingCapital = arch.StartingCapital,
-                        CashBalance = arch.StartingCapital,
-                        DailyPremisesRent = arch.DailyRent,
-                        EquipmentUnits = arch.InitialUnits,
-                        DailyProductionCapacity = arch.InitialUnits * 14,
-                        EmployeeCount = arch.InitialEmployees,
-                        DailyWageCost = arch.InitialEmployees * 185f,
-                        UnitProductionCost = prod.UnitInputCost,
-                        ProductQuality = arch.InitialQuality,
-                        SellingPrice = (float)Math.Round(prod.BasePrice * arch.PriceStrategyMultiplier, 2),
-                        LifecycleStatus = CompetitorLifecycleStatus.Operating,
-                        FinancialStatus = CompetitorFinancialStatus.Healthy,
-                        FoundedDay = currentDay
-                    };
-                    save.Competitors.Add(comp);
-                    AddNews(save, currentDay, comp.CompanyName, $"{comp.CompanyName} ({comp.Profile}) entered the {comp.PrimaryProductName} market.");
+                    comp.IsVisiblySimulated = true;
+                    _rivalWorld.TrySyncFacilityEquipment(comp);
+                }
+                else if (status == RivalFacilityStatus.TakenOverByPlayer)
+                {
+                    string takenAddr = string.IsNullOrWhiteSpace(comp.AddressDisplay) ? comp.AddressKey : comp.AddressDisplay;
+                    comp.LifecycleStatus = CompetitorLifecycleStatus.Closed;
+                    comp.ClosedDay = currentDay;
+                    comp.IsVisiblySimulated = false;
+                    comp.AddressKey = string.Empty;
+                    comp.DailyProductionCapacity = 0;
+                    comp.EmployeeCount = 0;
+                    comp.DailyWageCost = 0f;
+                    AddNews(save, currentDay, comp.CompanyName, $"{comp.CompanyName}'s {comp.BusinessType} at {takenAddr} was acquired by the player!");
+                }
+                else
+                {
+                    // Facility disappeared or was vacated externally — can re-lease on a future daily cycle
+                    comp.AddressKey = string.Empty;
+                    comp.AddressDisplay = string.Empty;
+                    comp.Neighborhood = string.Empty;
+                    comp.IsVisiblySimulated = false;
                 }
             }
+        }
+
+        private int TryLaunchNextCompetitor(FarmSaveData save, int currentDay)
+        {
+            var cfg = _config.CompetitorSettings;
+            if (!cfg.EnableCompetitors)
+                return 0;
+
+            int maxComps = Math.Max(0, Math.Min(cfg.MaxCompetitorCompanies, Archetypes.Length));
+            if (maxComps <= 0)
+                return 0;
+
+            int baseInterval = Math.Max(1, cfg.DaysBetweenNewCompetitors);
+            float rate = Math.Max(0.25f, cfg.CompetitorExpansionRate);
+            int intervalDays = Math.Max(1, (int)Math.Round(baseInterval / rate));
+
+            if (currentDay - save.LastCompetitorEntryDay < intervalDays)
+                return 0;
+
+            // 1. If an existing active competitor (e.g., from an older save) has no physical facility yet,
+            //    gradually lease a real warehouse for one of them as the game progresses.
+            if (_rivalWorld != null && _rivalWorld.IsAvailable && cfg.CompetitorVisibleSimulation)
+            {
+                var unleasedExisting = save.Competitors.FirstOrDefault(c =>
+                    c.LifecycleStatus != CompetitorLifecycleStatus.Closed &&
+                    string.IsNullOrWhiteSpace(c.AddressKey));
+
+                if (unleasedExisting != null)
+                {
+                    var lease = _rivalWorld.TryLeaseFacilityForCompetitor(unleasedExisting, currentDay);
+                    save.LastCompetitorEntryDay = currentDay;
+                    if (lease.Success)
+                    {
+                        ApplyLease(unleasedExisting, lease);
+                        AddNews(save, currentDay, unleasedExisting.CompanyName,
+                            $"{unleasedExisting.CompanyName} opened a physical {unleasedExisting.BusinessType} at {unleasedExisting.AddressDisplay} ({unleasedExisting.Neighborhood}).");
+                        return 1;
+                    }
+                    return 0;
+                }
+            }
+
+            // 2. Otherwise, launch the next un-founded competitor archetype (one per entry interval)
+            if (save.Competitors.Count >= maxComps)
+                return 0;
+
+            var nextArch = Archetypes.FirstOrDefault(a =>
+                !save.Competitors.Any(c => string.Equals(c.CompanyId, a.Id, StringComparison.OrdinalIgnoreCase)));
+
+            if (nextArch == null)
+                return 0;
+
+            var prod = TrackedProducts.First(p => p.ProductId == nextArch.DefaultProductId);
+            var comp = new CompetitorCompanyData
+            {
+                CompanyId = nextArch.Id,
+                CompanyName = nextArch.Name,
+                Profile = nextArch.Profile,
+                BusinessType = nextArch.BusinessType,
+                PrimaryProductId = prod.ProductId,
+                PrimaryProductName = prod.Name,
+                IsVisiblySimulated = false,
+                StartingCapital = nextArch.StartingCapital,
+                CashBalance = nextArch.StartingCapital,
+                DailyPremisesRent = nextArch.DailyRent,
+                EquipmentUnits = nextArch.InitialUnits,
+                DailyProductionCapacity = nextArch.InitialUnits * 24,
+                EmployeeCount = nextArch.InitialEmployees,
+                DailyWageCost = nextArch.InitialEmployees * 185f,
+                UnitProductionCost = prod.UnitInputCost,
+                ProductQuality = nextArch.InitialQuality,
+                SellingPrice = (float)Math.Round(prod.BasePrice * nextArch.PriceStrategyMultiplier, 2),
+                LifecycleStatus = CompetitorLifecycleStatus.Operating,
+                FinancialStatus = CompetitorFinancialStatus.Healthy,
+                FoundedDay = currentDay
+            };
+
+            save.Competitors.Add(comp);
+            save.LastCompetitorEntryDay = currentDay;
+
+            if (_rivalWorld != null && _rivalWorld.IsAvailable && cfg.CompetitorVisibleSimulation)
+            {
+                var lease = _rivalWorld.TryLeaseFacilityForCompetitor(comp, currentDay);
+                if (lease.Success)
+                {
+                    ApplyLease(comp, lease);
+                    AddNews(save, currentDay, comp.CompanyName,
+                        $"{comp.CompanyName} opened a physical {comp.BusinessType} at {comp.AddressDisplay} ({comp.Neighborhood}).");
+                    return 1;
+                }
+            }
+
+            AddNews(save, currentDay, comp.CompanyName, $"{comp.CompanyName} ({comp.Profile}) entered the {comp.PrimaryProductName} market.");
+            return 1;
+        }
+
+        private static void ApplyLease(CompetitorCompanyData comp, RivalFacilityLeaseResult lease)
+        {
+            comp.IsVisiblySimulated = true;
+            comp.AddressKey = lease.AddressKey;
+            comp.AddressDisplay = lease.AddressDisplay;
+            comp.Neighborhood = lease.Neighborhood;
+            comp.OwnerRivalId = lease.OwnerRivalId;
+            comp.OwnerRivalName = lease.OwnerRivalName;
+            if (lease.DailyRent > 0f)
+                comp.DailyPremisesRent = lease.DailyRent;
         }
 
         public int ProcessDailyMarketAndCompetitors(
@@ -155,7 +285,7 @@ namespace AgricultureExpansion.Competition
             if (!enableCompetitors || !_config.CompetitorSettings.EnableCompetitors)
                 return 0;
 
-            int newsCreated = 0;
+            int newsCreated = TryLaunchNextCompetitor(save, currentDay);
             var cfg = _config.CompetitorSettings;
             float priceSens = Math.Max(0.1f, cfg.MarketPriceSensitivity);
             float agg = Math.Max(0.1f, cfg.CompetitorAggressiveness * aggressivenessMultiplier);
@@ -323,8 +453,13 @@ namespace AgricultureExpansion.Competition
                 if (cfg.CompetitorBankruptcyEnabled &&
                     (comp.CashBalance <= 0f || comp.ConsecutiveLossDays >= cfg.ConsecutiveLossDaysForClosure))
                 {
+                    if (!string.IsNullOrWhiteSpace(comp.AddressKey) && _rivalWorld != null && _rivalWorld.IsAvailable)
+                        _rivalWorld.TryCloseFacility(comp.AddressKey);
+
                     comp.LifecycleStatus = CompetitorLifecycleStatus.Closed;
                     comp.ClosedDay = currentDay;
+                    comp.IsVisiblySimulated = false;
+                    comp.AddressKey = string.Empty;
                     comp.DailyProductionCapacity = 0;
                     comp.EmployeeCount = 0;
                     comp.DailyWageCost = 0f;
@@ -337,11 +472,13 @@ namespace AgricultureExpansion.Competition
                     float expansionCost = 6500f;
                     comp.CashBalance -= expansionCost;
                     comp.EquipmentUnits += 2;
-                    comp.DailyProductionCapacity = comp.EquipmentUnits * 14;
+                    comp.DailyProductionCapacity = comp.EquipmentUnits * 24;
                     comp.EmployeeCount += 1;
                     comp.DailyWageCost = comp.EmployeeCount * 185f;
                     comp.ConsecutiveProfitDays = 0;
                     comp.LifecycleStatus = CompetitorLifecycleStatus.Expanding;
+                    if (comp.IsVisiblySimulated && !string.IsNullOrWhiteSpace(comp.AddressKey) && _rivalWorld != null && _rivalWorld.IsAvailable)
+                        _rivalWorld.TrySyncFacilityEquipment(comp);
                     AddNews(save, currentDay, comp.CompanyName, $"{comp.CompanyName} expanded {comp.PrimaryProductName} capacity to {comp.DailyProductionCapacity}/day.");
                     newsCreated++;
                 }
@@ -349,7 +486,7 @@ namespace AgricultureExpansion.Competition
                 else if (comp.ConsecutiveLossDays >= 4 && comp.EquipmentUnits > 2)
                 {
                     comp.EquipmentUnits -= 1;
-                    comp.DailyProductionCapacity = comp.EquipmentUnits * 14;
+                    comp.DailyProductionCapacity = comp.EquipmentUnits * 24;
                     if (comp.EmployeeCount > 1) comp.EmployeeCount -= 1;
                     comp.DailyWageCost = comp.EmployeeCount * 185f;
                     comp.LifecycleStatus = CompetitorLifecycleStatus.Downsizing;

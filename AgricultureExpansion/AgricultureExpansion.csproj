@@ -41,6 +41,10 @@
       <HintPath>$(BigAmbitionsManagedDir)\HGPlugins.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="ExternalPlugins">
+      <HintPath>$(BigAmbitionsManagedDir)\ExternalPlugins.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="HGExtensions">
       <HintPath>$(BigAmbitionsManagedDir)\HGExtensions.dll</HintPath>
       <Private>false</Private>

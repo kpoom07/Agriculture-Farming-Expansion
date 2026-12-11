@@ -12,6 +12,8 @@ namespace AgricultureExpansion.Core
     {
         private static FarmConfigDatabase? _cached;
 
+        public static FarmConfigDatabase? GetCached() => _cached;
+
         public static FarmConfigDatabase LoadOrGetCached(string modRootPath)
         {
             if (_cached != null)

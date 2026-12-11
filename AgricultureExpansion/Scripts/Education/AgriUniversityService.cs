@@ -25,6 +25,14 @@ namespace AgricultureExpansion.Education
     /// </summary>
     public sealed class AgriUniversityService
     {
+        public const int RloCourseAgriScience = 46;
+        public const int RloCourseHortHydroponics = 47;
+        public const int RloCourseAnimalScience = 48;
+        public const int RloCourseAgriFoodProcessing = 49;
+        public const int RloCourseAgribusiness = 63;
+
+        public static Func<int, bool>? ExternalCourseHoldsProvider { get; set; }
+
         private readonly FarmConfigDatabase _config;
         private readonly IFarmEconomyAdapter _economy;
         private readonly IEducationAdapter _eduAdapter;
@@ -563,20 +571,26 @@ namespace AgricultureExpansion.Education
         public EducationFarmModifiers GetEducationModifiers(StudentEducationRecord edu)
         {
             var mod = new EducationFarmModifiers();
-            if (edu == null)
-                return mod;
 
-            if (IsCoursePassed(edu, "HRT201")) mod.CropQualityBonus += 5f;
-            if (IsCoursePassed(edu, "HRT202")) mod.HydroSpeedMultiplier += 0.08f;
-            if (IsCoursePassed(edu, "PPT101") || IsCoursePassed(edu, "PPT202")) mod.PestRiskMultiplier *= 0.82f;
-            if (IsCoursePassed(edu, "LIV102") || IsCoursePassed(edu, "LIV202")) mod.LivestockWelfareBonus += 6f;
-            if (IsCoursePassed(edu, "FPR202") || IsCoursePassed(edu, "FPR203")) mod.ProcessingSpeedMultiplier += 0.12f;
-            if (IsCoursePassed(edu, "ABM102") || IsCoursePassed(edu, "AGR103")) mod.UpkeepCostMultiplier *= 0.92f;
+            var holds = ExternalCourseHoldsProvider;
+            bool rloAgriSci = holds != null && holds(RloCourseAgriScience);
+            bool rloHortHydro = holds != null && holds(RloCourseHortHydroponics);
+            bool rloAnimalSci = holds != null && holds(RloCourseAnimalScience);
+            bool rloFoodProc = holds != null && holds(RloCourseAgriFoodProcessing);
+            bool rloAgriBiz = holds != null && holds(RloCourseAgribusiness);
 
-            if (edu.EarnedDegreeIds.Contains("bs_agri_science")) mod.CropQualityBonus += 8f;
-            if (edu.EarnedDegreeIds.Contains("bs_hort_hydro")) mod.HydroSpeedMultiplier += 0.12f;
-            if (edu.EarnedDegreeIds.Contains("bs_animal_science")) mod.PestRiskMultiplier *= 0.85f;
-            if (edu.EarnedDegreeIds.Contains("bs_agribusiness")) mod.UpkeepCostMultiplier *= 0.88f;
+            bool hasEdu = edu != null;
+            if (rloHortHydro || (hasEdu && IsCoursePassed(edu!, "HRT201"))) mod.CropQualityBonus += 5f;
+            if (rloHortHydro || (hasEdu && IsCoursePassed(edu!, "HRT202"))) mod.HydroSpeedMultiplier += 0.08f;
+            if (rloAgriSci || (hasEdu && (IsCoursePassed(edu!, "PPT101") || IsCoursePassed(edu!, "PPT202")))) mod.PestRiskMultiplier *= 0.82f;
+            if (rloAnimalSci || (hasEdu && (IsCoursePassed(edu!, "LIV102") || IsCoursePassed(edu!, "LIV202")))) mod.LivestockWelfareBonus += 6f;
+            if (rloFoodProc || (hasEdu && (IsCoursePassed(edu!, "FPR202") || IsCoursePassed(edu!, "FPR203")))) mod.ProcessingSpeedMultiplier += 0.12f;
+            if (rloAgriBiz || (hasEdu && (IsCoursePassed(edu!, "ABM102") || IsCoursePassed(edu!, "AGR103")))) mod.UpkeepCostMultiplier *= 0.92f;
+
+            if (rloAgriSci || (hasEdu && edu!.EarnedDegreeIds.Contains("bs_agri_science"))) mod.CropQualityBonus += 8f;
+            if (rloHortHydro || (hasEdu && edu!.EarnedDegreeIds.Contains("bs_hort_hydro"))) mod.HydroSpeedMultiplier += 0.12f;
+            if (rloAnimalSci || (hasEdu && edu!.EarnedDegreeIds.Contains("bs_animal_science"))) mod.PestRiskMultiplier *= 0.85f;
+            if (rloAgriBiz || (hasEdu && edu!.EarnedDegreeIds.Contains("bs_agribusiness"))) mod.UpkeepCostMultiplier *= 0.88f;
 
             return mod;
         }

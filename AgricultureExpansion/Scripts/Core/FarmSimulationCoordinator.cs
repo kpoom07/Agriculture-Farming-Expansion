@@ -18,6 +18,7 @@ namespace AgricultureExpansion.Core
         public bool Processed { get; set; }
         public int TotalHarvested { get; set; }
         public int TotalProcessed { get; set; }
+        public int TotalDispatched { get; set; }
         public bool AnyStorageFull { get; set; }
         public bool AnyPestOutbreak { get; set; }
         public float TotalUpkeepCharged { get; set; }
@@ -37,6 +38,7 @@ namespace AgricultureExpansion.Core
         public CropSimulationService Crops { get; }
         public LivestockSimulationService Livestock { get; }
         public ProcessingService Processing { get; }
+        public FarmWarehouseDispatchService Dispatch { get; }
         public PestAndDiseaseService Biosecurity { get; }
         public CompetitorAIService Competitors { get; }
         public AgriUniversityService University { get; }
@@ -45,7 +47,8 @@ namespace AgricultureExpansion.Core
             FarmConfigDatabase config,
             IFarmWorldAdapter world,
             IFarmEconomyAdapter economy,
-            IEducationAdapter? educationAdapter = null)
+            IEducationAdapter? educationAdapter = null,
+            IRivalWorldAdapter? rivalWorldAdapter = null)
         {
             Config = config;
             World = world;
@@ -54,12 +57,13 @@ namespace AgricultureExpansion.Core
             Crops = new CropSimulationService(config);
             Livestock = new LivestockSimulationService(config);
             Processing = new ProcessingService(config);
+            Dispatch = new FarmWarehouseDispatchService(config);
             Biosecurity = new PestAndDiseaseService(config);
-            Competitors = new CompetitorAIService(config);
+            Competitors = new CompetitorAIService(config, rivalWorldAdapter);
             University = new AgriUniversityService(config, economy, EducationAdapter);
         }
 
-        public void SyncWithNativeWorld(FarmSaveData saveData, int currentDay)
+        public void SyncWithNativeWorld(FarmSaveData saveData, int currentDay, bool requireConnectedLines = true, bool requireStaff = true)
         {
             if (!World.IsAvailable)
                 return;
@@ -98,6 +102,8 @@ namespace AgricultureExpansion.Core
                 farm.IsTemporarilyClosed = snap.IsTemporarilyClosed;
                 SyncPlacedStations(farm, snap.PlacedStations);
                 SyncStaffSnapshot(farm);
+                Dispatch.SyncLogisticsSnapshot(farm, World, requireStaff);
+                RebuildRoutineAlerts(farm, currentDay, requireConnectedLines);
             }
 
             // Remove farms whose buildings were sold/closed by the player
@@ -119,22 +125,35 @@ namespace AgricultureExpansion.Core
             farm.VentilationCount = 0;
             farm.StorageRackCount = 0;
             farm.ColdStorageCount = 0;
+            farm.ConveyorCount = 0;
+            farm.LoadingStationCount = 0;
 
             foreach (var p in placed)
             {
                 switch (p.EquipmentId)
                 {
                     case "water_tank": farm.WaterTankCount++; break;
-                    case "nutrient_tank": farm.NutrientTankCount++; break;
+                    case "nutrient_tank":
+                    case "fertilizer_mixer":
+                        farm.NutrientTankCount++;
+                        break;
                     case "led_grow_light": farm.LedGrowLightCount++; break;
                     case "climate_control": farm.ClimateControlCount++; break;
                     case "irrigation_system": farm.IrrigationCount++; break;
                     case "feed_trough": farm.FeedTroughCount++; break;
                     case "water_trough": farm.WaterTroughCount++; break;
-                    case "milking_machine": farm.MilkingMachineCount++; break;
+                    case "milking_machine":
+                    case "milk_tank":
+                        farm.MilkingMachineCount++;
+                        break;
                     case "ventilation_unit": farm.VentilationCount++; break;
                     case "farm_storage_rack": farm.StorageRackCount++; break;
                     case "farm_cold_storage": farm.ColdStorageCount++; break;
+                    case "conveyor_belt": farm.ConveyorCount++; break;
+                    case "loading_station":
+                        farm.LoadingStationCount++;
+                        farm.StorageRackCount++;
+                        break;
                 }
 
                 if (p.Kind == StationKind.Support || p.Kind == StationKind.Storage)
@@ -165,9 +184,21 @@ namespace AgricultureExpansion.Core
             // Safely remove stations whose physical furniture was picked up or demolished
             farm.Stations.RemoveAll(s => !presentIds.Contains(s.InstanceId));
 
+            // Rebuild modular production line topology (conveyor chains, pipe manifolds, adjacent native shelves)
+            ProductionLineService.RebuildTopology(farm, placed, Config);
+
             // Update environmental readings based on placed climate equipment
             farm.TemperatureC = farm.ClimateControlCount > 0 ? 22f : 25.5f;
             farm.HumidityPct = farm.ClimateControlCount > 0 ? 64f : 52f;
+        }
+
+        /// <summary>
+        /// Skill-scaled station coverage per worker: 0% skill -> 3 stations, 100% skill -> 9 stations.
+        /// </summary>
+        public static float ComputeWorkerStationCapacity(float skillPct)
+        {
+            float clamped = Math.Max(0f, Math.Min(100f, skillPct));
+            return 3f + (clamped / 100f) * 6f;
         }
 
         private void SyncStaffSnapshot(FarmFacilityData farm)
@@ -175,6 +206,10 @@ namespace AgricultureExpansion.Core
             var staff = World.GetEmployeesAtAddress(farm.AddressKey);
             farm.AssignedStaffCount = staff.Count;
             farm.ActiveOnShiftStaffCount = staff.Count(e => !e.IsAbsent && e.IsWorkingNow);
+            farm.AssignedStaffStationCapacity = staff.Sum(e => ComputeWorkerStationCapacity(e.PrimarySkillPct));
+            farm.ActiveStaffStationCapacity = staff
+                .Where(e => !e.IsAbsent && e.IsWorkingNow)
+                .Sum(e => ComputeWorkerStationCapacity(e.PrimarySkillPct));
             farm.DailyStaffWageEstimate = staff.Sum(e => e.HourlyWage * (e.AssignedWeeklyHours / 7f));
             farm.TodayKpi.DailyEmployeeWageEstimate = farm.DailyStaffWageEstimate;
         }
@@ -184,7 +219,8 @@ namespace AgricultureExpansion.Core
             int currentDay,
             int currentHour,
             float growthSpeedMultiplier,
-            bool requireStaff)
+            bool requireStaff,
+            bool requireConnectedLines = true)
         {
             var summary = new FarmTickSummary();
             int hourKey = currentDay * 24 + currentHour;
@@ -194,7 +230,7 @@ namespace AgricultureExpansion.Core
             saveData.LastProcessedHourKey = hourKey;
             summary.Processed = true;
 
-            SyncWithNativeWorld(saveData, currentDay);
+            SyncWithNativeWorld(saveData, currentDay, requireConnectedLines);
             var eduMod = University.GetEducationModifiers(saveData.Education);
             float effectiveGrowthMult = growthSpeedMultiplier * eduMod.HydroSpeedMultiplier;
 
@@ -205,25 +241,31 @@ namespace AgricultureExpansion.Core
 
                 bool staffedNow = World.IsFarmActivelyStaffedNow(farm.AddressKey, currentHour, requireStaff);
                 int activeStations = farm.Stations.Count(s => s.IsEnabled);
-                float staffEfficiency = ComputeStaffEfficiency(farm, staffedNow, activeStations, requireStaff);
+                int chainedStations = farm.Stations.Count(s => s.IsEnabled && !string.IsNullOrEmpty(s.LineId));
+                int effectiveStationLoad = Math.Max(0, activeStations - (int)Math.Floor(chainedStations * 0.35f));
+                float staffEfficiency = ComputeStaffEfficiency(farm, staffedNow, effectiveStationLoad, requireStaff);
 
                 int runningCount = 0;
-                foreach (var station in farm.Stations.OrderBy(s => s.Priority))
+                foreach (var station in farm.Stations
+                             .OrderBy(s => string.IsNullOrEmpty(s.LineId) ? 1 : 0)
+                             .ThenBy(s => s.LineId)
+                             .ThenBy(s => s.LineStageIndex)
+                             .ThenBy(s => s.Priority))
                 {
                     if (station.Kind == StationKind.CropStation || station.Kind == StationKind.OrchardStation)
                     {
                         summary.TotalHarvested += Crops.ProcessHourlyStationTick(
-                            farm, station, World, currentDay, currentHour, effectiveGrowthMult, staffEfficiency, requireStaff);
+                            farm, station, World, currentDay, currentHour, effectiveGrowthMult, staffEfficiency, requireStaff, requireConnectedLines);
                     }
                     else if (station.Kind == StationKind.LivestockPen)
                     {
                         summary.TotalHarvested += Livestock.ProcessHourlyPenTick(
-                            farm, station, World, currentHour, growthSpeedMultiplier, staffEfficiency, requireStaff);
+                            farm, station, World, currentHour, growthSpeedMultiplier, staffEfficiency, requireStaff, requireConnectedLines);
                     }
                     else if (station.Kind == StationKind.ProcessingMachine)
                     {
                         summary.TotalProcessed += Processing.ProcessHourlyMachineTick(
-                            farm, station, World, staffEfficiency, requireStaff);
+                            farm, station, World, staffEfficiency, requireStaff, requireConnectedLines);
                     }
 
                     if (station.WorkState == StationWorkState.Running) runningCount++;
@@ -233,6 +275,22 @@ namespace AgricultureExpansion.Core
                 farm.TodayKpi.EquipmentUtilizationPct = activeStations > 0
                     ? (runningCount * 100f) / activeStations
                     : 0f;
+
+                // Physical vehicle + driver produce dispatch to selected Destination Warehouse or Import/Export
+                Dispatch.SyncLogisticsSnapshot(farm, World, requireStaff);
+                var dispatchRes = Dispatch.ProcessHourlyDispatch(farm, World, requireStaff, Economy, currentDay);
+                summary.TotalDispatched += dispatchRes.TotalUnitsDispatched;
+                if (dispatchRes.DestinationWarehouseFull)
+                {
+                    farm.Alerts.RemoveAll(a => a.AlertId == "dispatch_dest_full");
+                    farm.Alerts.Add(new FarmAlert
+                    {
+                        AlertId = "dispatch_dest_full",
+                        Severity = FarmAlertSeverity.Warning,
+                        Message = $"Destination warehouse '{farm.DestinationWarehouseName}' storage shelves are full.",
+                        CreatedDay = currentDay
+                    });
+                }
             }
 
             return summary;
@@ -268,6 +326,8 @@ namespace AgricultureExpansion.Core
                     if (farm.KpiHistory.Count > 30)
                         farm.KpiHistory.RemoveAt(0);
                     farm.TodayKpi = new FarmDailyKpi { Day = currentDay };
+                    farm.TodayUnitsDispatched = 0;
+                    farm.TodayExportRevenue = 0f;
                 }
                 else
                 {
@@ -356,6 +416,7 @@ namespace AgricultureExpansion.Core
             if (station.WorkState == StationWorkState.Broken)
                 station.WorkState = StationWorkState.Idle;
             station.StatusNote = "Repaired (100%)";
+            RebuildRoutineAlerts(farm, currentDay);
             message = $"Repaired {station.EquipmentId} for ${cost:N0}.";
             return true;
         }
@@ -368,17 +429,26 @@ namespace AgricultureExpansion.Core
             if (!staffedNow)
                 return Config.Balance.UnworkedPenaltyMultiplier;
 
-            int workers = Math.Max(1, farm.ActiveOnShiftStaffCount);
-            int capacity = workers * Math.Max(1, Config.Balance.MaxStationsPerWorkerFullEfficiency);
+            float capacity = farm.ActiveStaffStationCapacity > 0f
+                ? farm.ActiveStaffStationCapacity
+                : Math.Max(1, farm.ActiveOnShiftStaffCount) * Math.Max(1, Config.Balance.MaxStationsPerWorkerFullEfficiency);
             if (activeStations <= capacity)
                 return 1.0f;
 
-            return Math.Max(0.25f, (float)capacity / activeStations);
+            return Math.Max(0.25f, capacity / activeStations);
         }
 
-        private void RebuildRoutineAlerts(FarmFacilityData farm, int currentDay)
+        private void RebuildRoutineAlerts(FarmFacilityData farm, int currentDay, bool requireConnectedLines = true)
         {
             farm.Alerts.RemoveAll(a => a.Severity != FarmAlertSeverity.Critical);
+
+            // Also prune resolved Critical pest/disease alerts if the target station was fixed or removed
+            farm.Alerts.RemoveAll(a =>
+                a.Severity == FarmAlertSeverity.Critical &&
+                !string.IsNullOrWhiteSpace(a.StationInstanceId) &&
+                !farm.Stations.Any(s =>
+                    string.Equals(s.InstanceId, a.StationInstanceId, StringComparison.OrdinalIgnoreCase) &&
+                    s.ActiveIssue != BiosecurityIssueType.None));
 
             if (farm.StorageRackCount + farm.ColdStorageCount == 0 && farm.Stations.Count > 0)
             {
@@ -386,7 +456,7 @@ namespace AgricultureExpansion.Core
                 {
                     AlertId = "no_storage",
                     Severity = FarmAlertSeverity.Warning,
-                    Message = "No Farm Storage Rack or Cold Storage placed! Harvests need physical storage.",
+                    Message = "No Storage Shelf / Pallet Shelf / Industrial Fridge placed! Place native game shelves to store harvests.",
                     CreatedDay = currentDay
                 });
             }
@@ -402,6 +472,37 @@ namespace AgricultureExpansion.Core
                 });
             }
 
+            if (farm.AutoDispatchToWarehouse && !string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey))
+            {
+                if (farm.AssignedVehicleCount == 0)
+                {
+                    farm.Alerts.Add(new FarmAlert
+                    {
+                        AlertId = "dispatch_no_vehicle",
+                        Severity = FarmAlertSeverity.Warning,
+                        Message = "Auto-dispatch enabled, but no delivery vehicle is assigned or parked at this farm.",
+                        CreatedDay = currentDay
+                    });
+                }
+                else
+                {
+                    var vehicles = World.GetFarmVehicles(farm.AddressKey);
+                    var staff = World.GetEmployeesAtAddress(farm.AddressKey);
+                    bool hasAnyDriver = vehicles.Any(v => !string.IsNullOrWhiteSpace(v.AssignedDriverId)) ||
+                                        staff.Any(e => FarmWarehouseDispatchService.IsDriverCapableSkill(e.PrimarySkillName));
+                    if (!hasAnyDriver)
+                    {
+                        farm.Alerts.Add(new FarmAlert
+                        {
+                            AlertId = "dispatch_no_driver",
+                            Severity = FarmAlertSeverity.Warning,
+                            Message = "Auto-dispatch enabled, but no Driver / Warehouse Worker is assigned to this farm.",
+                            CreatedDay = currentDay
+                        });
+                    }
+                }
+            }
+
             int broken = farm.Stations.Count(s => s.Condition <= Config.Balance.BreakdownConditionThreshold);
             if (broken > 0)
             {
@@ -412,6 +513,23 @@ namespace AgricultureExpansion.Core
                     Message = $"{broken} equipment station(s) broken and require repair.",
                     CreatedDay = currentDay
                 });
+            }
+
+            if (requireConnectedLines)
+            {
+                int disconnected = farm.Stations.Count(s =>
+                    s.IsEnabled &&
+                    (s.WorkState == StationWorkState.MissingConnection || !string.IsNullOrEmpty(s.MissingConnectionsSummary)));
+                if (disconnected > 0)
+                {
+                    farm.Alerts.Add(new FarmAlert
+                    {
+                        AlertId = "missing_connections",
+                        Severity = FarmAlertSeverity.Warning,
+                        Message = $"{disconnected} station(s) are missing required production-line connections (water/nutrients/troughs/milker/butchery/conveyor).",
+                        CreatedDay = currentDay
+                    });
+                }
             }
         }
     }

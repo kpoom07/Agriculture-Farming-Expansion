@@ -36,15 +36,16 @@ namespace AgricultureExpansion.Models
     public sealed class CompetitorConfig
     {
         [JsonProperty("EnableCompetitors")] public bool EnableCompetitors { get; set; } = true;
-        [JsonProperty("MaxCompetitorCompanies")] public int MaxCompetitorCompanies { get; set; } = 6;
+        [JsonProperty("MaxCompetitorCompanies")] public int MaxCompetitorCompanies { get; set; } = 8;
         [JsonProperty("CompetitorExpansionRate")] public float CompetitorExpansionRate { get; set; } = 1.0f;
         [JsonProperty("CompetitorAggressiveness")] public float CompetitorAggressiveness { get; set; } = 0.5f;
         [JsonProperty("MarketPriceSensitivity")] public float MarketPriceSensitivity { get; set; } = 0.5f;
         [JsonProperty("MarketDemandSensitivity")] public float MarketDemandSensitivity { get; set; } = 0.5f;
         [JsonProperty("CompetitorBankruptcyEnabled")] public bool CompetitorBankruptcyEnabled { get; set; } = true;
-        [JsonProperty("CompetitorVisibleSimulation")] public bool CompetitorVisibleSimulation { get; set; } = false;
+        [JsonProperty("CompetitorVisibleSimulation")] public bool CompetitorVisibleSimulation { get; set; } = true;
         [JsonProperty("BackgroundSimulationInterval")] public int BackgroundSimulationInterval { get; set; } = 60;
         [JsonProperty("ConsecutiveLossDaysForClosure")] public int ConsecutiveLossDaysForClosure { get; set; } = 10;
+        [JsonProperty("DaysBetweenNewCompetitors")] public int DaysBetweenNewCompetitors { get; set; } = 3;
     }
 
     public sealed class CompetitorCompanyData
@@ -56,6 +57,11 @@ namespace AgricultureExpansion.Models
         public string PrimaryProductId { get; set; } = string.Empty;
         public string PrimaryProductName { get; set; } = string.Empty;
         public bool IsVisiblySimulated { get; set; }
+        public string AddressKey { get; set; } = string.Empty;
+        public string AddressDisplay { get; set; } = string.Empty;
+        public string Neighborhood { get; set; } = string.Empty;
+        public string OwnerRivalId { get; set; } = string.Empty;
+        public string OwnerRivalName { get; set; } = string.Empty;
 
         // Independent accounting (zero free money / zero free products)
         public float StartingCapital { get; set; }

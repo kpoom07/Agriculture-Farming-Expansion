@@ -11,11 +11,16 @@ using UnityEngine;
 namespace AgricultureExpansion.Integration
 {
     /// <summary>
-    /// Registers all 8 Agriculture & Farming Business Types on ba:buildingtype_warehouse
-    /// with isolated agrifarm:businesstype_* IDs so they never collide with Vanilla or RLO.
+    /// Registers the unified Agriculture & Farming Business Type ("Farm & Livestock")
+    /// on ba:buildingtype_warehouse with an isolated agrifarm:businesstype_* ID so it never
+    /// collides with Vanilla or RLO, while maintaining backward compatibility and migration
+    /// for legacy agrifarm:businesstype_* IDs from older saves.
     /// </summary>
     public sealed class GameBusinessTypeRegistrar
     {
+        public const string FarmAndLivestockType = "agrifarm:businesstype_farm_livestock";
+
+        // Legacy business type IDs kept for save-file recognition and automatic migration.
         public const string HydroponicFarmType = "agrifarm:businesstype_hydroponicfarm";
         public const string GreenhouseFarmType = "agrifarm:businesstype_greenhousefarm";
         public const string OrchardType = "agrifarm:businesstype_orchard";
@@ -25,60 +30,85 @@ namespace AgricultureExpansion.Integration
         public const string ProcessingFacilityType = "agrifarm:businesstype_processingfacility";
         public const string DistributionWarehouseType = "agrifarm:businesstype_distributionwarehouse";
 
-        private static readonly (string TypeName, FarmBusinessKind Kind, Color MapColor, string[] Aliases, string[] PrimarySkills)[] FarmBusinessSpecs =
+        private static readonly (string TypeName, FarmBusinessKind Kind)[] LegacyBusinessTypeMap =
         {
-            (HydroponicFarmType, FarmBusinessKind.HydroponicFarm, new Color(0.18f, 0.78f, 0.42f, 1f),
-                new[] { "Hydroponic Farm", "Hydroponics", "Indoor Farm" },
-                new[] { GameSkillRegistrar.SkillGreenhouseTech, GameSkillRegistrar.SkillFarmWorker }),
-            (GreenhouseFarmType, FarmBusinessKind.GreenhouseFarm, new Color(0.28f, 0.82f, 0.36f, 1f),
-                new[] { "Greenhouse Farm", "Greenhouse" },
-                new[] { GameSkillRegistrar.SkillGreenhouseTech, GameSkillRegistrar.SkillFarmWorker }),
-            (OrchardType, FarmBusinessKind.Orchard, new Color(0.45f, 0.76f, 0.24f, 1f),
-                new[] { "Orchard", "Fruit Orchard" },
-                new[] { GameSkillRegistrar.SkillOrchardWorker, GameSkillRegistrar.SkillFarmWorker }),
-            (PoultryFarmType, FarmBusinessKind.PoultryFarm, new Color(0.92f, 0.72f, 0.26f, 1f),
-                new[] { "Poultry Farm", "Chicken Farm", "Egg Farm" },
-                new[] { GameSkillRegistrar.SkillLivestockWorker, GameSkillRegistrar.SkillFarmWorker }),
-            (DairyFarmType, FarmBusinessKind.DairyFarm, new Color(0.84f, 0.90f, 0.96f, 1f),
-                new[] { "Dairy Farm", "Milk Farm" },
-                new[] { GameSkillRegistrar.SkillLivestockWorker, GameSkillRegistrar.SkillProductionOperator }),
-            (LivestockFarmType, FarmBusinessKind.LivestockFarm, new Color(0.76f, 0.48f, 0.28f, 1f),
-                new[] { "Livestock Farm", "Ranch", "Barn" },
-                new[] { GameSkillRegistrar.SkillLivestockWorker, GameSkillRegistrar.SkillFarmWorker }),
-            (ProcessingFacilityType, FarmBusinessKind.ProcessingFacility, new Color(0.30f, 0.62f, 0.86f, 1f),
-                new[] { "Processing Facility", "Food Processing", "Farm Processing" },
-                new[] { GameSkillRegistrar.SkillProductionOperator, GameSkillRegistrar.SkillPackagingWorker }),
-            (DistributionWarehouseType, FarmBusinessKind.DistributionWarehouse, new Color(0.54f, 0.60f, 0.68f, 1f),
-                new[] { "Farm Distribution Warehouse", "Agri Warehouse" },
-                new[] { GameSkillRegistrar.SkillWarehouseWorker, GameSkillRegistrar.SkillPackagingWorker })
+            (HydroponicFarmType, FarmBusinessKind.HydroponicFarm),
+            (GreenhouseFarmType, FarmBusinessKind.GreenhouseFarm),
+            (OrchardType, FarmBusinessKind.Orchard),
+            (PoultryFarmType, FarmBusinessKind.PoultryFarm),
+            (DairyFarmType, FarmBusinessKind.DairyFarm),
+            (LivestockFarmType, FarmBusinessKind.LivestockFarm),
+            (ProcessingFacilityType, FarmBusinessKind.ProcessingFacility),
+            (DistributionWarehouseType, FarmBusinessKind.DistributionWarehouse)
         };
+
+        private static readonly string[] UnifiedAliases =
+        {
+            "Farm & Livestock", "Farm and Livestock", "Farm", "Livestock", "Agriculture",
+            "Hydroponic Farm", "Hydroponics", "Greenhouse Farm", "Orchard",
+            "Poultry Farm", "Dairy Farm", "Ranch", "Food Processing"
+        };
+
+        private static readonly Color UnifiedMapColor = new Color(0.28f, 0.78f, 0.36f, 1f);
 
         private readonly GameSkillRegistrar _skillRegistrar = new();
         private readonly List<BusinessType> _registeredTypes = new();
         private string? _templateSkillName;
 
+        public static bool IsLegacyBusinessTypeName(string? businessTypeName)
+        {
+            if (string.IsNullOrWhiteSpace(businessTypeName))
+                return false;
+
+            foreach (var entry in LegacyBusinessTypeMap)
+            {
+                if (string.Equals(entry.TypeName, businessTypeName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
         public static bool TryMapBusinessTypeToKind(string? businessTypeName, out FarmBusinessKind kind)
         {
             if (!string.IsNullOrWhiteSpace(businessTypeName))
             {
-                foreach (var spec in FarmBusinessSpecs)
+                if (string.Equals(FarmAndLivestockType, businessTypeName, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(spec.TypeName, businessTypeName, StringComparison.OrdinalIgnoreCase))
+                    kind = FarmBusinessKind.LivestockFarm;
+                    return true;
+                }
+
+                foreach (var entry in LegacyBusinessTypeMap)
+                {
+                    if (string.Equals(entry.TypeName, businessTypeName, StringComparison.OrdinalIgnoreCase))
                     {
-                        kind = spec.Kind;
+                        kind = entry.Kind;
                         return true;
                     }
                 }
             }
 
-            kind = FarmBusinessKind.HydroponicFarm;
+            kind = FarmBusinessKind.LivestockFarm;
             return false;
+        }
+
+        public static string GetBusinessTypeName(FarmBusinessKind kind)
+        {
+            return FarmAndLivestockType;
+        }
+
+        public static string GetLocalizedDisplayName()
+        {
+            return ModLoc.Get(FarmAndLivestockType, "ฟาร์ม & ปศุสัตว์");
         }
 
         public bool TryRegisterAll(FarmConfigDatabase? config = null)
         {
-            if (_registeredTypes.Count == FarmBusinessSpecs.Length)
+            if (_registeredTypes.Count >= 1)
             {
+                _skillRegistrar.TryRegisterSkills(_templateSkillName);
+                ApplyPrimarySkillsToRegisteredTypes();
                 ApplyLogisticsProducts(config);
                 return true;
             }
@@ -96,36 +126,34 @@ namespace AgricultureExpansion.Integration
                 }
 
                 _templateSkillName = template.employeePrimarySkills?.FirstOrDefault();
-                bool skillsOk = _skillRegistrar.TryRegisterSkills(_templateSkillName);
+                _skillRegistrar.TryRegisterSkills(_templateSkillName);
                 var sprite = FarmIconGenerator.GetOrCreateFarmSprite();
 
                 int registeredNow = 0;
-                foreach (var spec in FarmBusinessSpecs)
+                var existing = BusinessTypeHelper.GetData(FarmAndLivestockType);
+                if (existing != null)
                 {
-                    var existing = BusinessTypeHelper.GetData(spec.TypeName);
-                    if (existing != null)
-                    {
-                        if (!_registeredTypes.Contains(existing))
-                            _registeredTypes.Add(existing);
-                        continue;
-                    }
-
+                    if (!_registeredTypes.Contains(existing))
+                        _registeredTypes.Add(existing);
+                    existing.employeePrimarySkills = BuildAllowedPrimarySkills();
+                }
+                else
+                {
                     var bt = UnityEngine.Object.Instantiate(template);
-                    bt.name = spec.Kind.ToString();
-                    bt.businessTypeName = spec.TypeName;
+                    bt.name = "FarmAndLivestock";
+                    bt.businessTypeName = FarmAndLivestockType;
                     bt.suitableBuildingType = "ba:buildingtype_warehouse";
                     bt.spawnCustomers = false;
                     bt.hasEntranceFee = false;
                     bt.courseRequired = DiplomaName.Undefined;
                     bt.businessProducts = Array.Empty<BusinessProduct>();
                     bt.productSources = Array.Empty<string>();
-                    bt.aliases = spec.Aliases;
-                    bt.cityMapFilterColor = spec.MapColor;
+                    bt.aliases = UnifiedAliases;
+                    bt.cityMapFilterColor = UnifiedMapColor;
                     if (sprite != null)
                         bt.icon = sprite;
 
-                    if (skillsOk)
-                        bt.employeePrimarySkills = spec.PrimarySkills;
+                    bt.employeePrimarySkills = BuildAllowedPrimarySkills();
 
                     if (ModdingAPI.RegisterModBusinessType(bt))
                     {
@@ -135,28 +163,113 @@ namespace AgricultureExpansion.Integration
                     else
                     {
                         UnityEngine.Object.Destroy(bt);
-                        ModLogger.Warn($"ModdingAPI.RegisterModBusinessType returned false for '{spec.TypeName}'.");
+                        ModLogger.Warn($"ModdingAPI.RegisterModBusinessType returned false for '{FarmAndLivestockType}'.");
                     }
                 }
 
+                ApplyPrimarySkillsToRegisteredTypes();
                 ApplyLogisticsProducts(config);
 
                 if (registeredNow > 0)
-                    ModLogger.Info($"Registered {registeredNow} Agriculture BusinessType(s) on ba:buildingtype_warehouse.");
+                    ModLogger.Info($"Registered unified Agriculture BusinessType '{FarmAndLivestockType}' on ba:buildingtype_warehouse.");
 
                 return _registeredTypes.Count > 0;
             }
             catch (Exception ex)
             {
-                ModLogger.Error("Failed to register Agriculture BusinessTypes", ex);
+                ModLogger.Error("Failed to register Agriculture BusinessType", ex);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Migrates any player or rival buildings in an existing save from the 8 legacy
+        /// agrifarm:businesstype_* IDs to the unified Farm &amp; Livestock business type.
+        /// </summary>
+        public int MigrateLegacyBusinessTypes()
+        {
+            var game = SaveGameManager.Current;
+            if (game?.BuildingRegistrations == null)
+                return 0;
+
+            int migrated = 0;
+            try
+            {
+                foreach (var reg in game.BuildingRegistrations)
+                {
+                    if (reg == null || !IsLegacyBusinessTypeName(reg.businessTypeName))
+                        continue;
+
+                    reg.businessTypeName = FarmAndLivestockType;
+                    try { reg.OnBusinessTypeChanged(); } catch { }
+                    migrated++;
+                }
+
+                if (migrated > 0)
+                {
+                    try { SaveGameManager.MarkChange(); } catch { }
+                    ModLogger.Info($"Migrated {migrated} legacy Agriculture building(s) to unified '{FarmAndLivestockType}'.");
+                }
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Warn($"MigrateLegacyBusinessTypes encountered an error: {ex.Message}");
+            }
+
+            return migrated;
         }
 
         public void EnsureRecruitmentPatched()
         {
             _skillRegistrar.TryRegisterSkills(_templateSkillName);
+            ApplyPrimarySkillsToRegisteredTypes();
             _skillRegistrar.PatchRecruitmentAgencies();
+        }
+
+        private string[] BuildAllowedPrimarySkills()
+        {
+            var allowedSkills = new List<string>(GameSkillRegistrar.AllFarmSkillIds);
+            if (!string.IsNullOrWhiteSpace(_templateSkillName))
+                allowedSkills.Add(_templateSkillName!);
+            allowedSkills.Add("ba:skill_factoryworker");
+
+            // Include native Warehouse driver/worker skills so delivery drivers can be assigned to Farm buildings
+            try
+            {
+                var warehouseBt = BusinessTypeHelper.GetData("ba:businesstype_warehouse");
+                if (warehouseBt?.employeePrimarySkills != null)
+                {
+                    foreach (var s in warehouseBt.employeePrimarySkills)
+                    {
+                        if (!string.IsNullOrWhiteSpace(s))
+                            allowedSkills.Add(s);
+                    }
+                }
+            }
+            catch { }
+
+            allowedSkills.AddRange(RLOHiringBridge.RLOInGameProfessionalSkills);
+            return allowedSkills
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        private void ApplyPrimarySkillsToRegisteredTypes()
+        {
+            var allowed = BuildAllowedPrimarySkills();
+            foreach (var bt in _registeredTypes)
+            {
+                if (bt != null)
+                    bt.employeePrimarySkills = allowed;
+            }
+
+            try
+            {
+                var live = BusinessTypeHelper.GetData(FarmAndLivestockType);
+                if (live != null)
+                    live.employeePrimarySkills = allowed;
+            }
+            catch { }
         }
 
         public void ApplyLogisticsProducts(FarmConfigDatabase? config)

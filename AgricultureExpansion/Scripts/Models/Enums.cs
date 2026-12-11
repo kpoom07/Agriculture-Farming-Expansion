@@ -43,7 +43,8 @@ namespace AgricultureExpansion.Models
         StorageFull = 5,
         Broken = 6,
         Disabled = 7,
-        Infested = 8
+        Infested = 8,
+        MissingConnection = 9
     }
 
     public enum BiosecurityIssueType
@@ -64,5 +65,12 @@ namespace AgricultureExpansion.Models
         Info = 0,
         Warning = 1,
         Critical = 2
+    }
+
+    public enum FarmDispatchMode
+    {
+        AllOutputs = 0,
+        KeepProcessingInputs = 1,
+        ProcessedOnly = 2
     }
 }

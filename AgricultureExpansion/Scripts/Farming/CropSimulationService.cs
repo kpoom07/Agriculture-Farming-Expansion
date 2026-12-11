@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using AgricultureExpansion.Integration;
 using AgricultureExpansion.Models;
+using AgricultureExpansion.Production;
 
 namespace AgricultureExpansion.Farming
 {
@@ -85,7 +86,8 @@ namespace AgricultureExpansion.Farming
             int currentHour,
             float growthSpeedMultiplier,
             float staffEfficiency,
-            bool requireStaff)
+            bool requireStaff,
+            bool requireConnectedLines = true)
         {
             if (!station.IsEnabled)
             {
@@ -115,6 +117,15 @@ namespace AgricultureExpansion.Farming
                 station.StatusNote = "Invalid crop config";
                 return 0;
             }
+
+            if (!ProductionLineService.ValidateCropStationConnections(station, requireConnectedLines, out var missingConn))
+            {
+                station.WorkState = StationWorkState.MissingConnection;
+                station.MissingConnectionsSummary = missingConn;
+                station.StatusNote = $"ต้องวางต่อกับ: {missingConn}";
+                return 0;
+            }
+            station.MissingConnectionsSummary = string.Empty;
 
             var eqDef = _config.GetEquipment(station.EquipmentId);
             int slotCapacity = Math.Max(1, eqDef?.Capacity ?? 1);
@@ -203,8 +214,9 @@ namespace AgricultureExpansion.Farming
 
             float pestPenalty = station.ActiveIssue != BiosecurityIssueType.None ? 0.55f : 1.0f;
             float effectiveStaffFactor = requireStaff ? Math.Max(0.35f, staffEfficiency) : 1.0f;
+            float lineSpeed = ProductionLineService.GetLineSpeedMultiplier(station);
 
-            float deltaHours = 1.0f * speedMult * supportSpeedBonus * pestPenalty * effectiveStaffFactor;
+            float deltaHours = 1.0f * speedMult * supportSpeedBonus * lineSpeed * pestPenalty * effectiveStaffFactor;
             station.GrowthProgressHours += deltaHours;
 
             // Equipment wear
@@ -254,12 +266,13 @@ namespace AgricultureExpansion.Farming
 
             int harvestQty = Math.Max(1, (int)Math.Round(crop.BaseYield * slotCapacity * yieldMult));
             float priceMult = GetQualityPriceMultiplier(station.CurrentQuality);
-            int deposited = world.TryDepositPhysicalItemStock(farm.AddressKey, crop.OutputItemId, harvestQty, crop.WholesalePrice * priceMult);
+            int deposited = ProductionLineService.DeliverOutputToLineOrStorage(
+                farm, station, world, _config, crop.OutputItemId, harvestQty, crop.WholesalePrice * priceMult);
 
             if (deposited <= 0)
             {
                 station.WorkState = StationWorkState.StorageFull;
-                station.StatusNote = "Storage racks full - cannot harvest";
+                station.StatusNote = "Native storage shelves full - cannot harvest";
                 return 0;
             }
 
@@ -302,6 +315,7 @@ namespace AgricultureExpansion.Farming
             if (farm.NutrientTankCount > 0) score += 7f;
             if (farm.LedGrowLightCount > 0) score += 8f;
             if (farm.ClimateControlCount > 0) score += 12f;
+            score += ProductionLineService.GetLineQualityBonus(station);
             if (farm.CleanlinessScore >= 80f) score += 5f;
             if (farm.CleanlinessScore < 45f) score -= 12f;
             if (station.Condition < 50f) score -= (50f - station.Condition) * 0.4f;

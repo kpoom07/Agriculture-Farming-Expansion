@@ -15,6 +15,7 @@ using UI.Notification;
 
 [assembly: RegisterModClass(typeof(AgriFarmInitMod))]
 [assembly: RegisterModClass(typeof(AgriFarmCityMod))]
+[assembly: RegisterModClass(typeof(AgriFarmBlueprintMod))]
 
 namespace AgricultureExpansion.Plugin
 {
@@ -22,6 +23,7 @@ namespace AgricultureExpansion.Plugin
     {
         public static bool EnableFarmingSystem { get; set; } = true;
         public static bool RequireStaffForFarmWork { get; set; } = true;
+        public static bool RequireConnectedProductionLines { get; set; } = true;
         public static bool EnablePestEvents { get; set; } = true;
         public static bool EnableDailyUpkeep { get; set; } = true;
         public static bool EnableCompetitors { get; set; } = true;
@@ -66,6 +68,8 @@ namespace AgricultureExpansion.Plugin
                         v => AgriModSettings.EnableFarmingSystem = v)
                     .AddToggle("agrifarm_require_staff", "agrifarm.options.require_staff", AgriModSettings.RequireStaffForFarmWork,
                         v => AgriModSettings.RequireStaffForFarmWork = v)
+                    .AddToggle("agrifarm_require_connections", "agrifarm.options.require_connections", AgriModSettings.RequireConnectedProductionLines,
+                        v => AgriModSettings.RequireConnectedProductionLines = v)
                     .AddToggle("agrifarm_enable_pests", "agrifarm.options.enable_pests", AgriModSettings.EnablePestEvents,
                         v => AgriModSettings.EnablePestEvents = v)
                     .AddToggle("agrifarm_enable_upkeep", "agrifarm.options.enable_upkeep", AgriModSettings.EnableDailyUpkeep,
@@ -112,6 +116,31 @@ namespace AgricultureExpansion.Plugin
         }
     }
 
+    [ModEntryOnBlueprintCreatorLoad]
+    public sealed class AgriFarmBlueprintMod : IModBigAmbitions
+    {
+        public string[] RelativeAssetBundlePaths => Array.Empty<string>();
+
+        public Task OnLoadAsync(ModContext context)
+        {
+            ModLogger.Initialize(context.Logger);
+            ModLoc.LoadFallbackLocales(context.ModRootPath);
+
+            var config = FarmConfigLoader.LoadOrGetCached(context.ModRootPath);
+            AgriFarmInitMod.BusinessTypeRegistrar.TryRegisterAll(config);
+            AgriFarmInitMod.EquipmentRegistrar.EnsurePrefabsMapped(config);
+            AgriBlueprintWarningRefresher.EnsureCreated();
+            ModLogger.Info("Agriculture & Farming Expansion prefabs mapped for Blueprint Creator.");
+            return Task.CompletedTask;
+        }
+
+        public Task OnUnloadAsync()
+        {
+            AgriBlueprintWarningRefresher.DestroyIfExists();
+            return Task.CompletedTask;
+        }
+    }
+
     [ModEntryOnCityLoad]
     public sealed class AgriFarmCityMod : IModBigAmbitions
     {
@@ -135,6 +164,7 @@ namespace AgricultureExpansion.Plugin
 
             var config = FarmConfigLoader.LoadOrGetCached(context.ModRootPath);
             AgriFarmInitMod.BusinessTypeRegistrar.TryRegisterAll(config);
+            AgriFarmInitMod.BusinessTypeRegistrar.MigrateLegacyBusinessTypes();
             AgriFarmInitMod.BusinessTypeRegistrar.EnsureRecruitmentPatched();
             AgriFarmInitMod.EquipmentRegistrar.RegisterCitySupplyAndPrefabs(config);
             AgriFarmInitMod.ProductAdapter.RegisterAllModProducts();
@@ -145,18 +175,32 @@ namespace AgricultureExpansion.Plugin
             var worldAdapter = new GameFarmWorldAdapter(config);
             var economyAdapter = new GameEconomyAdapter();
             var eduAdapter = new AgriEducationAdapter();
-            _coordinator = new FarmSimulationCoordinator(config, worldAdapter, economyAdapter, eduAdapter);
+            var rivalWorldAdapter = new GameRivalFarmBuilder();
+            _coordinator = new FarmSimulationCoordinator(config, worldAdapter, economyAdapter, eduAdapter, rivalWorldAdapter);
             _coordinator.SyncWithNativeWorld(_saveManager.CurrentData, TimeHelper.CurrentDay);
-            _coordinator.Competitors.EnsureInitialized(_saveManager.CurrentData, TimeHelper.CurrentDay);
+            if (AgriModSettings.EnableCompetitors)
+                _coordinator.Competitors.EnsureInitialized(_saveManager.CurrentData, TimeHelper.CurrentDay);
 
+            RLOUniversityBridge.ResetSessionState();
+            AgriUniversityService.ExternalCourseHoldsProvider = RLOUniversityBridge.HoldsCourse;
             SubscribeEvents();
             _dashboardUi = FarmDashboardUI.Create(_coordinator, _saveManager);
-            _universityApp = AgriUniversityPhoneApp.Create(_coordinator, _saveManager);
             _worldController = FarmWorldController.Create(_coordinator, _saveManager);
-            _campusController = AgriUniversityCampusController.Create(eduAdapter);
+
+            if (RLOUniversityBridge.IsInstalled)
+            {
+                _universityApp = null;
+                _campusController = null;
+                RLOUniversityBridge.SyncLegacyEducationToRLO(_saveManager.CurrentData.Education, TimeHelper.CurrentDay);
+            }
+            else
+            {
+                _universityApp = AgriUniversityPhoneApp.Create(_coordinator, _saveManager);
+                _campusController = AgriUniversityCampusController.Create(eduAdapter);
+            }
 
             var compat = worldAdapter.GetCompatibilityInfo();
-            ModLogger.Info($"Agriculture & Farming Expansion city module loaded (Day={TimeHelper.CurrentDay}, RLO={compat.IsRLODetected}).");
+            ModLogger.Info($"Agriculture & Farming Expansion city module loaded (Day={TimeHelper.CurrentDay}, RLO={compat.IsRLODetected}, UniMergedToRLO={RLOUniversityBridge.IsInstalled}).");
             return Task.CompletedTask;
         }
 
@@ -222,6 +266,8 @@ namespace AgricultureExpansion.Plugin
             try
             {
                 _coordinator.SyncWithNativeWorld(_saveManager.CurrentData, TimeHelper.CurrentDay);
+                if (AgriModSettings.EnableCompetitors)
+                    _coordinator.Competitors.ReconcileExistingPhysicalFacilities(_saveManager.CurrentData, TimeHelper.CurrentDay);
                 _saveManager.SaveToCurrentGame(markGameDirty: false);
                 _dashboardUi?.RefreshView();
             }
@@ -241,7 +287,8 @@ namespace AgricultureExpansion.Plugin
                     TimeHelper.CurrentDay,
                     TimeHelper.CurrentHour,
                     AgriModSettings.GrowthSpeedMultiplier,
-                    AgriModSettings.RequireStaffForFarmWork);
+                    AgriModSettings.RequireStaffForFarmWork,
+                    AgriModSettings.RequireConnectedProductionLines);
 
                 if (summary.Processed)
                 {
@@ -260,8 +307,12 @@ namespace AgricultureExpansion.Plugin
                         catch { }
                     }
 
-                    // Remind player when an enrolled Agricultural University class starts this hour
-                    if (AgriModSettings.EnableEducation)
+                    // Migrate legacy Agriculture qualifications to RLO once Study is running, or remind standalone classes
+                    if (RLOUniversityBridge.IsInstalled)
+                    {
+                        RLOUniversityBridge.SyncLegacyEducationToRLO(_saveManager.CurrentData.Education, TimeHelper.CurrentDay);
+                    }
+                    else if (AgriModSettings.EnableEducation)
                     {
                         int dow = AgriUniversityService.GetDayOfWeek(TimeHelper.CurrentDay);
                         int hr = TimeHelper.CurrentHour;
