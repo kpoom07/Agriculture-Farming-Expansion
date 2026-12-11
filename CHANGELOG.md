@@ -1,5 +1,25 @@
 # Changelog – Agriculture & Farming Expansion
 
+## v1.2.0 (2026-12-11)
+- **Production Lines & Native Requirements (`ProductionLineService`, `AgriProductionLineRequirement`):**
+  - Added connected multi-stage production lines (produce washing/bagging, dairy pasteurizer/bottle filler/cheese vat/yogurt tank, juicer/bottler, egg grading/packing, dedicated pig pen & butchery).
+  - Added green around-zone placement borders (`1.65m` perimeter padding) and nearby milking/butchery radius (`7.50m`) shown in Interior Designer via `ItemController.directionIndicators`.
+  - Enabled native red `(!)` warning icons and `SimpleOverlayType.Requirements` hover checklists with zero-lag `BuildingManager.Instance.allItemControllers` tracking and `AgriWarningIconCleaner` to eliminate ghost icons or NREs across all scenes and Blueprint Creator.
+- **Farm-to-Warehouse Logistics & Pallet Shelf Support (`FarmWarehouseDispatchService`, `GameFarmWorldAdapter`):**
+  - Added per-farm auto-dispatch to player Destination Warehouses or Import/Export wholesale selling, bounded by real assigned/parked delivery vehicle cargo capacity and driver availability, with 3 dispatch modes (`AllOutputs`, `KeepProcessingInputs`, `ProcessedOnly`).
+  - Added full `ba:itemname_palletshelf` support (`ba:itemname_pallet` + `NestedCargoInstance` boxes) for warehouse deposits and automatic empty-pallet cleanup on withdrawal.
+  - Fixed unscheduled farm delivery drivers / warehouse workers being reported as `0 on-shift` (`Waiting for on-shift driver`).
+- **Retail Showcase Shelves (`GameProductAdapter`):**
+  - Separated retail `ShowcaseTemplateItemIds` from prefab templates so **Fresh Pork** (`agrifarm:itemname_pork`), **Packed Butchered Meat** (`agrifarm:itemname_packedmeat`), and **Ground Beef** (`ba:itemname_groundbeef`) appear in both **Industrial Cooler** and **Industrial Freezer**.
+  - Fixed **Fresh Goat Milk**, **Pasteurized Bottled Milk**, and **Cold-Pressed Fruit Juice** showcase shelf placement with automatic `ba:itemname_freshfood` fallback.
+- **UI, RLO Integration & Physical Rival Farms:**
+  - Mounted **Farm Manager** and **Agri University** natively inside Big Ambitions `FullMenu.appsContainer` & HUD phone bar with RLO-style UI layout (`Scripts/UI/RloClone/`).
+  - Added soft-reflection RLO bridges (`RLOHiringBridge`, `RLOUniversityBridge`) and physical Rival Farm spawning/takeover/closure (`GameRivalFarmBuilder`).
+  - Unified farm business type registration (`agrifarm:businesstype_farm_livestock`) with automatic legacy migration and native storage shelves policy.
+- **3D Visuals & Materials (`FarmCustomModelBuilder`):**
+  - Fixed pitch-black HDRP rendering on animal pens/troughs (`HDRP/Lit`, `Texture2D.whiteTexture`, capped metallic), added pig-pen canopy support posts, native-style port drop-zones, and rounded animal meshes.
+- **Testing:** Expanded automated unit test suite to **20/20** passing scenarios.
+
 ## v1.1.0 (2026-12-05)
 - **Section 23 – Dynamic AI Farming Competitors & Market Competition:**
   - Added 6 AI competitor profiles (`Budget Producer`, `Premium Grower`, `Hydroponics Specialist`, `Livestock Specialist`, `Integrated Agribusiness`, `Local Family Farm`) with real cash balances, premises rent, staff wages, resource costs, production capacity, pricing reactions, expansion, downsizing, and closure after sustained losses (`CompetitorAIService`).
@@ -19,48 +39,3 @@
 - **Products & Market:** Reused existing vanilla produce/seeds/resources first and registered 40 missing agricultural inputs/outputs into `ItemsGetter`, Showcase Shelves, Supermarkets, Fruit & Vegetable Stores, and Importers.
 - **UI & Localization:** Added non-intrusive Farm Management Dashboard (`F8` / `FARM` button) with EN & TH localization.
 - **Testing:** Added automated test suite (`AgricultureExpansion.Tests`) verifying all 7 core scenarios & POCs.
-
-## Fix: animal pens/trough rendered pitch black
-- Root cause: ApplyMaterial (FarmCustomModelBuilder.cs) set albedo texture slots to null on a cloned native material. Game uses HDRP (Unity.RenderPipelines.HighDefinition.Runtime.dll in Managed); a null albedo binds the shader default which can be black, so BaseColor x black = black. Metallic up to 1.0 without reflection probes also darkened metal parts.
-- Fix: prefer HDRP/Lit material, assign Texture2D.whiteTexture to _BaseColorMap/_MainTex/_BaseMap, clear normal/mask/detail maps + disable their keywords, cap metallic at 0.45, set HDRP _EmissiveColor. Logs chosen shader once to Player.log.
-- Pig pen: half-canopy roof is intentional (sleeping area); added 3 support posts so it no longer looks like a slipped lid.
-
-
-## Native-style port zones + round animals
-- FarmCustomModelBuilder.cs: AddPortZone() adds green drop-zone outline + blue flow triangle at every input/output port (like factory machines), registered in ItemController.directionIndicators so they show in Interior Designer.
-- Animal figures (cows, bulls, pigs, hens) now built from spheres/capsules via _roundMode/AddRound instead of cubes.
-- Pen requirements (water trough + feed trough + milking/butchery) unchanged and enforced via native red ! warning.
-
-
-## Around-zone placement & nearby barn stations
-- FarmCustomModelBuilder.cs: Added AddAroundSupportZone() drawing a bright green perimeter border + corner brackets around every main object (pens, crop stations, processing machines) with 1.65m padding, shown in Interior Designer via ItemController.directionIndicators.
-- ProductionLineService.cs: SupportZonePaddingMeters = 1.65f so required support items (e.g., feed/water troughs, water/nutrient tanks) can be placed anywhere around the main object inside its green border; added MaxNearbyStationDistanceMeters = 7.50f so Milking Machine / Milk Tank and Butchery Station can be placed anywhere nearby without touching the pen.
-- Locales (th.json, en.json): Updated native warning tooltip text to instruct placing around the object in the green zone / nearby within 7.5m.
-- Tests: Added Test 19 verifying around-zone troughs and nearby milking/butchery radius.
-
-
-## Fix: Native red (!) warning icon + hover tooltip & zero-lag layout tracking
-- FarmCustomModelBuilder.cs: Added DirectionIndicators to ProtectedStaticCombineNames so green borders only show in Interior Designer (not baked into static meshes); populated EntityController.renderers with active custom visual renderers (fixes EntityController.HasAnyRendererVisible() returning false which suppressed native red ! warning icons) and set itemWarningIconOffset above each object.
-- GameEquipmentRegistrar.cs: Set customCtrl.itemName = newItemName on cloned custom prefabs (previously remained ba:itemname_table1, causing AgriProductionLineRequirement to skip live controllers).
-- AgriProductionLineRequirement.cs & ProductionLineService.cs: Added single-pass EvaluateAllClusterConnections() and switched live snapshot to BuildingManager.Instance.allItemControllers (zero FindObjectsOfType scene-scan overhead, O(1) cached lookup per requirement).
-- FarmWorldController.cs: Switched layout change check to BuildingManager.Instance.allItemControllers and cached all ItemWarningIconManager instances (Normal + Blueprint mode) once to avoid frame drops/lag.
-
-
-## Fix: Floating warning icon NRE & centered icon offset
-- FarmWorldController.cs: Invoke ItemWarningIconManager.ReleaseAllIcons() before RefreshCurrentBuildingWarningIcons() and only refresh managers where _isVisible == true, then invoke UpdatePositions() immediately. Eliminates per-frame NullReferenceException in ItemWarningIconManager.UpdatePositions() caused by stale/destroyed ItemControllers that froze (!) icons floating on screen.
-- FarmCustomModelBuilder.cs: Lowered itemWarningIconOffset to Clamp(footprint.y * 0.45f, 0.65f, 1.05f) so the red (!) icon stays centered directly on each pen/machine in isometric view.
-- AgriProductionLineRequirement.cs: Initialized localizationArguments = Array.Empty<string>() instead of null for RequirementsOverlay compatibility.
-
-
-## Fix: Enable native Missing Requirements hover tooltip details
-- FarmCustomModelBuilder.cs: Set ctrl.simpleOverlayType |= SimpleOverlayType.Requirements on all custom equipment prefabs (cloned table1 template lacked this flag, causing SimpleOverlay to display only the item title without the Missing Requirements checklist).
-
-
-## Fix: Ghost warning icon remaining after deleting/hiding object
-- FarmCustomModelBuilder.cs: Attached zero-cost event-only AgriWarningIconCleaner component to custom equipment prefabs; OnDisable/OnDestroy immediately calls FarmWorldController.NotifyItemHiddenOrDestroyed(ctrl) -> ItemWarningIconManager.HideWarningIcon(ctrl).
-- FarmWorldController.cs: Replaced RefreshCurrentBuildingWarningIcons() loop with explicit UpdateWarningIcon(ic) only for activeInHierarchy controllers so deleted/hidden Interior Designer items never leave ghost (!) icons behind.
-
-
-## Fix: Standalone AgriWarningIconCleaner for all scenes & Blueprint Creator
-- FarmCustomModelBuilder.cs: AgriWarningIconCleaner now independently caches ItemWarningIconManager instances (works even when FarmWorldController._isInsideFarm is false, e.g. Blueprint Creator or non-farm warehouses), immediately calls HideWarningIcon(_ctrl), and prunes any destroyed/inactive entries from _activeIcons so ItemWarningIconManager.UpdatePositions() never throws NullReferenceException.
-
