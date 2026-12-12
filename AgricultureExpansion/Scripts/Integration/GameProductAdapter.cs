@@ -307,8 +307,6 @@ namespace AgricultureExpansion.Integration
 
         private static readonly HashSet<string> GroceryMarkerProductIds = new(StringComparer.OrdinalIgnoreCase)
         {
-            "ba:itemname_freshfood",
-            "ba:itemname_frozenfood",
             "ba:itemname_lettuce",
             "ba:itemname_apple",
             "ba:itemname_tomato",
@@ -336,7 +334,7 @@ namespace AgricultureExpansion.Integration
 
             return bt.businessProducts.Any(bp =>
                 bp != null &&
-                bp.impact > 0f &&
+                bp.impact >= 1.0f &&
                 !string.IsNullOrWhiteSpace(bp.itemName) &&
                 GroceryMarkerProductIds.Contains(bp.itemName));
         }
@@ -369,8 +367,13 @@ namespace AgricultureExpansion.Integration
                 if (!IsGroceryOrProduceStore(bt))
                     continue;
 
-                if (bt!.businessProducts.Any(bp => bp != null && string.Equals(bp.itemName, productId, StringComparison.OrdinalIgnoreCase)))
+                var existing = bt!.businessProducts.FirstOrDefault(bp =>
+                    bp != null && string.Equals(bp.itemName, productId, StringComparison.OrdinalIgnoreCase));
+                if (existing != null)
                 {
+                    // BusinessType.GetPrimaryProducts() requires impact >= 1.0f!
+                    if (existing.impact < 1.0f)
+                        existing.impact = 1.0f;
                     InvalidateBusinessTypeProductCaches(bt);
                     continue;
                 }
@@ -378,8 +381,11 @@ namespace AgricultureExpansion.Integration
                 if (!_originalBusinessProducts.ContainsKey(bt))
                     _originalBusinessProducts[bt] = bt.businessProducts.ToArray();
 
+                // BusinessType.GetPrimaryProducts() checks bp.impact >= 1.0f (blt.s 1.0f skips < 1.0f),
+                // so primary retail products must use impact = 1.0f to appear in Warehouse -> Store
+                // Logistics delivery lists and store Primary Products.
                 bt.businessProducts = bt.businessProducts
-                    .Concat(new[] { new BusinessProduct { itemName = productId, impact = 0.50f } })
+                    .Concat(new[] { new BusinessProduct { itemName = productId, impact = 1.0f } })
                     .ToArray();
 
                 InvalidateBusinessTypeProductCaches(bt);
