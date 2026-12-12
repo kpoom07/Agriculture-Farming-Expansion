@@ -65,6 +65,7 @@ namespace AgricultureExpansion.Integration
         private float _nextStaffCheckTime;
         private float _nextStateSyncTime;
         private float _nextUnscaledLayoutCheck;
+        private float _nextShelfVisualCheckTime;
         private int _lastLayoutSignature;
         private int _pendingLayoutSignature;
         private bool _hasPendingLayoutChange;
@@ -119,6 +120,7 @@ namespace AgricultureExpansion.Integration
             ctrl._saveManager = saveManager;
             GlobalEvents.onEnterBuildingDelayed += ctrl.HandleEnterBuilding;
             GlobalEvents.onExitBuilding += ctrl.HandleExitBuilding;
+            GlobalEvents.onItemDropped += ctrl.HandleItemDropped;
             ctrl.RefreshRoomContext();
             return ctrl;
         }
@@ -129,13 +131,23 @@ namespace AgricultureExpansion.Integration
                 _activeInstance = null;
             GlobalEvents.onEnterBuildingDelayed -= HandleEnterBuilding;
             GlobalEvents.onExitBuilding -= HandleExitBuilding;
+            GlobalEvents.onItemDropped -= HandleItemDropped;
+        }
+
+        private void HandleItemDropped(ItemController _)
+        {
+            _nextShelfVisualCheckTime = 0f;
+            try { GameItemVisualHelper.PatchAllSceneShelves(); } catch { }
         }
 
         private void HandleEnterBuilding(Address address)
         {
             _lastLayoutSignature = 0;
+            _nextShelfVisualCheckTime = 0f;
             AgriProductionLineRequirement.InvalidateCache();
+            GameItemVisualHelper.ClearSceneShelfCache();
             RefreshRoomContext(address);
+            try { GameItemVisualHelper.PatchAllSceneShelves(); } catch { }
         }
 
         private void HandleExitBuilding(Address _)
@@ -148,6 +160,7 @@ namespace AgricultureExpansion.Integration
             _cachedWarningManagers = null;
             _lastLayoutSignature = 0;
             AgriProductionLineRequirement.InvalidateCache();
+            GameItemVisualHelper.ClearSceneShelfCache();
             _stations.Clear();
             _workableStations.Clear();
             _workers.Clear();
@@ -633,6 +646,12 @@ namespace AgricultureExpansion.Integration
                 return;
 
             CheckUnscaledLayoutAndRefreshNativeWarnings();
+
+            if (Time.unscaledTime >= _nextShelfVisualCheckTime)
+            {
+                _nextShelfVisualCheckTime = Time.unscaledTime + 1.5f;
+                try { GameItemVisualHelper.PatchAllSceneShelves(); } catch { }
+            }
 
             if (!_isInsideFarm || _coordinator == null || string.IsNullOrEmpty(_currentAddressKey) || Time.timeScale <= 0.001f)
                 return;

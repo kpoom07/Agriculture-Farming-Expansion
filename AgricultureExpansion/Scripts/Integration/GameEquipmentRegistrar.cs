@@ -357,6 +357,7 @@ namespace AgricultureExpansion.Integration
             foreach (var (itemName, templateItemName, customVisualId) in _prefabMappings)
             {
                 MapPrefabToTemplate(itemName, templateItemName, customVisualId);
+                GameItemVisualHelper.RegisterItemIcon(itemName, templateItemName, null, "ba:itemname_table1");
             }
         }
 

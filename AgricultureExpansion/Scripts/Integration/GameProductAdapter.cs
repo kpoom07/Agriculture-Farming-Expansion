@@ -8,6 +8,7 @@ using BigAmbitions.Items;
 using BigAmbitions.Tags;
 using Buildings;
 using Helpers;
+using UnityEngine;
 
 namespace AgricultureExpansion.Integration
 {
@@ -23,11 +24,13 @@ namespace AgricultureExpansion.Integration
         {
             public string ItemId { get; }
             public string TemplateItemId { get; }
+            public string IconTemplateItemId { get; }
             public string[] ShowcaseTemplateItemIds { get; }
             public float WholesalePrice { get; }
             public float RetailPrice { get; }
             public bool IsRetailSalable { get; }
             public bool IsImporterInput { get; }
+            public Color? TintColor { get; }
 
             public ModProductSpec(
                 string id,
@@ -36,10 +39,13 @@ namespace AgricultureExpansion.Integration
                 float retail,
                 bool retailSalable,
                 bool importerInput,
+                Color? tintColor = null,
+                string? iconTemplate = null,
                 params string[] showcaseTemplates)
             {
                 ItemId = id;
                 TemplateItemId = template;
+                IconTemplateItemId = string.IsNullOrWhiteSpace(iconTemplate) ? template : iconTemplate!;
                 ShowcaseTemplateItemIds = showcaseTemplates != null && showcaseTemplates.Length > 0
                     ? showcaseTemplates
                     : new[] { template };
@@ -47,6 +53,7 @@ namespace AgricultureExpansion.Integration
                 RetailPrice = retail;
                 IsRetailSalable = retailSalable;
                 IsImporterInput = importerInput;
+                TintColor = tintColor;
             }
         }
 
@@ -74,66 +81,69 @@ namespace AgricultureExpansion.Integration
         private static readonly ModProductSpec[] AllModProducts =
         {
             // Seeds & Saplings (Inputs available via Importers)
-            new("agrifarm:itemname_spinachseeds", "ba:itemname_lettuceseeds", 6f, 10f, false, true),
-            new("agrifarm:itemname_cucumberseeds", "ba:itemname_tomatoseeds", 7f, 12f, false, true),
-            new("agrifarm:itemname_strawberryseeds", "ba:itemname_tomatoseeds", 12f, 18f, false, true),
-            new("agrifarm:itemname_pepperseeds", "ba:itemname_tomatoseeds", 8f, 13f, false, true),
-            new("agrifarm:itemname_basilseeds", "ba:itemname_lettuceseeds", 6f, 10f, false, true),
-            new("agrifarm:itemname_mushroomspores", "ba:itemname_lettuceseeds", 9f, 15f, false, true),
-            new("agrifarm:itemname_orangeseeds", "ba:itemname_appleseeds", 16f, 24f, false, true),
-            new("agrifarm:itemname_grapeseeds", "ba:itemname_appleseeds", 18f, 28f, false, true),
-            new("agrifarm:itemname_lemonseeds", "ba:itemname_appleseeds", 15f, 22f, false, true),
-            new("agrifarm:itemname_mangoseeds", "ba:itemname_bananaseeds", 24f, 36f, false, true),
+            new("agrifarm:itemname_spinachseeds", "ba:itemname_lettuceseeds", 6f, 10f, false, true, new Color(0.55f, 0.90f, 0.55f)),
+            new("agrifarm:itemname_cucumberseeds", "ba:itemname_tomatoseeds", 7f, 12f, false, true, new Color(0.58f, 0.95f, 0.62f)),
+            new("agrifarm:itemname_strawberryseeds", "ba:itemname_tomatoseeds", 12f, 18f, false, true, new Color(1.00f, 0.52f, 0.60f)),
+            new("agrifarm:itemname_pepperseeds", "ba:itemname_tomatoseeds", 8f, 13f, false, true, new Color(1.00f, 0.78f, 0.42f)),
+            new("agrifarm:itemname_basilseeds", "ba:itemname_lettuceseeds", 6f, 10f, false, true, new Color(0.65f, 0.98f, 0.50f)),
+            new("agrifarm:itemname_mushroomspores", "ba:itemname_lettuceseeds", 9f, 15f, false, true, new Color(0.92f, 0.84f, 0.72f)),
+            new("agrifarm:itemname_orangeseeds", "ba:itemname_appleseeds", 16f, 24f, false, true, new Color(1.00f, 0.72f, 0.35f)),
+            new("agrifarm:itemname_grapeseeds", "ba:itemname_appleseeds", 18f, 28f, false, true, new Color(0.76f, 0.55f, 0.96f)),
+            new("agrifarm:itemname_lemonseeds", "ba:itemname_appleseeds", 15f, 22f, false, true, new Color(1.00f, 0.96f, 0.45f)),
+            new("agrifarm:itemname_mangoseeds", "ba:itemname_bananaseeds", 24f, 36f, false, true, new Color(1.00f, 0.76f, 0.38f)),
 
             // Farm Supplies (Inputs available via Importers)
-            new("agrifarm:itemname_nutrientsolution", "ba:itemname_water", 8f, 14f, false, true),
-            new("agrifarm:itemname_fertilizer", "ba:itemname_lettuceseeds", 9f, 15f, false, true),
-            new("agrifarm:itemname_poultryfeed", "ba:itemname_cornkernels", 5f, 9f, false, true),
-            new("agrifarm:itemname_livestockfeed", "ba:itemname_cornkernels", 7f, 12f, false, true),
-            new("agrifarm:itemname_pigfeed", "ba:itemname_cornkernels", 6f, 11f, false, true),
-            new("agrifarm:itemname_pestcontrol", "ba:itemname_water", 18f, 28f, false, true),
+            new("agrifarm:itemname_nutrientsolution", "ba:itemname_water", 8f, 14f, false, true, new Color(0.45f, 0.92f, 0.78f)),
+            new("agrifarm:itemname_fertilizer", "ba:itemname_lettuceseeds", 9f, 15f, false, true, new Color(0.76f, 0.62f, 0.46f), "ba:itemname_carrotseeds"),
+            new("agrifarm:itemname_poultryfeed", "ba:itemname_cornkernels", 5f, 9f, false, true, new Color(1.00f, 0.92f, 0.58f)),
+            new("agrifarm:itemname_livestockfeed", "ba:itemname_cornkernels", 7f, 12f, false, true, new Color(0.86f, 0.80f, 0.50f)),
+            new("agrifarm:itemname_pigfeed", "ba:itemname_cornkernels", 6f, 11f, false, true, new Color(0.95f, 0.76f, 0.66f)),
+            new("agrifarm:itemname_pestcontrol", "ba:itemname_water", 18f, 28f, false, true, new Color(0.68f, 0.88f, 1.00f)),
             new("agrifarm:itemname_emptybottle", "ba:itemname_glass", 2f, 4f, false, true),
-            new("agrifarm:itemname_eggcartonempty", "ba:itemname_glass", 1.5f, 3f, false, true),
+            new("agrifarm:itemname_eggcartonempty", "ba:itemname_glass", 1.5f, 3f, false, true, new Color(0.92f, 0.84f, 0.68f), "ba:itemname_paperbag"),
 
             // Fresh Produce (Retail salable in Supermarket & Fruit/Veg Stores)
-            new("agrifarm:itemname_spinach", "ba:itemname_lettuce", 5f, 12.5f, true, false),
-            new("agrifarm:itemname_cucumber", "ba:itemname_tomato", 6f, 14f, true, false),
-            new("agrifarm:itemname_strawberry", "ba:itemname_apple", 9.5f, 22f, true, false),
-            new("agrifarm:itemname_basil", "ba:itemname_lettuce", 6f, 14.5f, true, false),
-            new("agrifarm:itemname_mushroom", "ba:itemname_tomato", 8f, 19f, true, false),
-            new("agrifarm:itemname_orange", "ba:itemname_apple", 6f, 14.5f, true, false),
-            new("agrifarm:itemname_lemon", "ba:itemname_apple", 6.5f, 15.5f, true, false),
-            new("agrifarm:itemname_mango", "ba:itemname_banana", 11f, 26f, true, false),
+            new("agrifarm:itemname_spinach", "ba:itemname_lettuce", 5f, 12.5f, true, false, new Color(0.42f, 0.80f, 0.44f)),
+            new("agrifarm:itemname_cucumber", "ba:itemname_tomato", 6f, 14f, true, false, new Color(0.46f, 0.88f, 0.48f), "ba:itemname_pepper", "ba:itemname_pepper", "ba:itemname_lettuce", "ba:itemname_tomato"),
+            new("agrifarm:itemname_strawberry", "ba:itemname_apple", 9.5f, 22f, true, false, new Color(1.00f, 0.36f, 0.44f)),
+            new("agrifarm:itemname_basil", "ba:itemname_lettuce", 6f, 14.5f, true, false, new Color(0.56f, 0.95f, 0.42f)),
+            new("agrifarm:itemname_mushroom", "ba:itemname_tomato", 8f, 19f, true, false, new Color(0.90f, 0.82f, 0.68f)),
+            new("agrifarm:itemname_orange", "ba:itemname_apple", 6f, 14.5f, true, false, new Color(1.00f, 0.64f, 0.18f)),
+            new("agrifarm:itemname_lemon", "ba:itemname_apple", 6.5f, 15.5f, true, false, new Color(1.00f, 0.96f, 0.30f)),
+            new("agrifarm:itemname_mango", "ba:itemname_banana", 11f, 26f, true, false, new Color(1.00f, 0.72f, 0.28f)),
 
             // Animal Products & By-products
-            new("agrifarm:itemname_eggs", "ba:itemname_freshfood", 5.5f, 13f, true, false),
-            new("agrifarm:itemname_goatmilk", "ba:itemname_milk", 7f, 16f, true, false, "ba:itemname_milk", "ba:itemname_freshfood", "ba:itemname_soda"),
-            new("agrifarm:itemname_pork", "ba:itemname_groundbeef", 9f, 21f, true, false, "ba:itemname_freshfood", "ba:itemname_frozenfood"),
-            new("agrifarm:itemname_wool", "ba:itemname_freshfood", 10f, 22f, false, false),
-            new("agrifarm:itemname_manure", "ba:itemname_lettuceseeds", 1.5f, 3f, false, false),
-            new("agrifarm:itemname_compost", "ba:itemname_lettuceseeds", 3f, 6f, false, false),
+            new("agrifarm:itemname_eggs", "ba:itemname_freshfood", 5.5f, 13f, true, false, new Color(1.00f, 0.94f, 0.78f)),
+            new("agrifarm:itemname_goatmilk", "ba:itemname_milk", 7f, 16f, true, false, new Color(0.92f, 0.97f, 1.00f), "ba:itemname_milk", "ba:itemname_milk", "ba:itemname_water", "ba:itemname_sodacan", "ba:itemname_energydrink", "ba:itemname_freshfood"),
+            new("agrifarm:itemname_pork", "ba:itemname_groundbeef", 9f, 21f, true, false, new Color(1.00f, 0.76f, 0.78f), "ba:itemname_groundbeef", "ba:itemname_freshfood", "ba:itemname_frozenfood"),
+            new("agrifarm:itemname_wool", "ba:itemname_freshfood", 10f, 22f, false, false, new Color(0.98f, 0.96f, 0.90f), "ba:itemname_fabriccheap"),
+            new("agrifarm:itemname_manure", "ba:itemname_lettuceseeds", 1.5f, 3f, false, false, new Color(0.62f, 0.48f, 0.34f), "ba:itemname_carrotseeds"),
+            new("agrifarm:itemname_compost", "ba:itemname_lettuceseeds", 3f, 6f, false, false, new Color(0.56f, 0.46f, 0.32f), "ba:itemname_carrotseeds"),
 
             // Intermediate Production-Line Goods (passed inline between connected machines or buffered on native shelves)
-            new("agrifarm:itemname_washedproduce", "ba:itemname_lettuce", 6f, 12f, false, false),
-            new("agrifarm:itemname_pasteurizedmilk", "ba:itemname_milk", 7.5f, 15f, false, false),
-            new("agrifarm:itemname_pressedjuice", "ba:itemname_limejuice", 8f, 16f, false, false),
-            new("agrifarm:itemname_gradedeggs", "ba:itemname_freshfood", 6.5f, 14f, false, false),
+            new("agrifarm:itemname_washedproduce", "ba:itemname_lettuce", 6f, 12f, false, false, new Color(0.68f, 0.98f, 0.72f)),
+            new("agrifarm:itemname_pasteurizedmilk", "ba:itemname_milk", 7.5f, 15f, false, false, new Color(0.95f, 0.98f, 1.00f)),
+            new("agrifarm:itemname_pressedjuice", "ba:itemname_limejuice", 8f, 16f, false, false, new Color(1.00f, 0.78f, 0.32f)),
+            new("agrifarm:itemname_gradedeggs", "ba:itemname_freshfood", 6.5f, 14f, false, false, new Color(1.00f, 0.92f, 0.72f)),
 
             // Processed Finished Goods (Retail salable)
-            new("agrifarm:itemname_bottledmilk", "ba:itemname_milk", 8.5f, 19f, true, false, "ba:itemname_milk", "ba:itemname_freshfood", "ba:itemname_soda"),
-            new("agrifarm:itemname_yogurt", "ba:itemname_freshfood", 9f, 20f, true, false),
-            new("agrifarm:itemname_fruitjuice", "ba:itemname_limejuice", 9.5f, 21f, true, false, "ba:itemname_limejuice", "ba:itemname_soda", "ba:itemname_freshfood"),
-            new("agrifarm:itemname_packedfruit", "ba:itemname_apple", 9f, 20f, true, false),
-            new("agrifarm:itemname_packedveg", "ba:itemname_lettuce", 8f, 18f, true, false),
-            new("agrifarm:itemname_eggcarton", "ba:itemname_freshfood", 10f, 23f, true, false),
-            new("agrifarm:itemname_packedmeat", "ba:itemname_groundbeef", 14f, 31f, true, false, "ba:itemname_freshfood", "ba:itemname_frozenfood"),
-            new("agrifarm:itemname_yarn", "ba:itemname_expensivegift", 15f, 34f, true, false)
+            new("agrifarm:itemname_bottledmilk", "ba:itemname_milk", 8.5f, 19f, true, false, new Color(0.96f, 0.98f, 1.00f), "ba:itemname_milk", "ba:itemname_milk", "ba:itemname_water", "ba:itemname_sodacan", "ba:itemname_energydrink", "ba:itemname_freshfood"),
+            new("agrifarm:itemname_yogurt", "ba:itemname_freshfood", 9f, 20f, true, false, new Color(0.88f, 0.95f, 1.00f), "ba:itemname_milk", "ba:itemname_freshfood", "ba:itemname_milk", "ba:itemname_water", "ba:itemname_sodacan", "ba:itemname_energydrink"),
+            new("agrifarm:itemname_fruitjuice", "ba:itemname_limejuice", 9.5f, 21f, true, false, new Color(1.00f, 0.74f, 0.28f), "ba:itemname_limejuice", "ba:itemname_limejuice", "ba:itemname_water", "ba:itemname_sodacan", "ba:itemname_energydrink", "ba:itemname_freshfood"),
+            new("agrifarm:itemname_packedfruit", "ba:itemname_apple", 9f, 20f, true, false, new Color(1.00f, 0.78f, 0.48f), "ba:itemname_fruitbowl", "ba:itemname_apple", "ba:itemname_freshfood"),
+            new("agrifarm:itemname_packedveg", "ba:itemname_lettuce", 8f, 18f, true, false, new Color(0.62f, 0.92f, 0.56f), "ba:itemname_lettuce", "ba:itemname_lettuce", "ba:itemname_freshfood"),
+            new("agrifarm:itemname_eggcarton", "ba:itemname_freshfood", 10f, 23f, true, false, new Color(0.98f, 0.90f, 0.68f)),
+            new("agrifarm:itemname_packedmeat", "ba:itemname_groundbeef", 14f, 31f, true, false, new Color(0.96f, 0.68f, 0.68f), "ba:itemname_groundbeef", "ba:itemname_freshfood", "ba:itemname_frozenfood"),
+            new("agrifarm:itemname_yarn", "ba:itemname_expensivegift", 15f, 34f, true, false, new Color(0.96f, 0.86f, 0.72f), "ba:itemname_fabricexpensive", "ba:itemname_expensivegift")
         };
 
         private static readonly (string ItemId, string[] ShowcaseTemplates)[] VanillaRetailShowcasePatches =
         {
             // Meat Cow produces vanilla ground beef; allow selling it in supermarket coolers & freezers too
-            ("ba:itemname_groundbeef", new[] { "ba:itemname_freshfood", "ba:itemname_frozenfood" })
+            ("ba:itemname_groundbeef", new[] { "ba:itemname_freshfood", "ba:itemname_frozenfood" }),
+            // Dairy Cow produces vanilla milk & orchards/juicers relate to lime juice; allow selling in Drinks Fridges too
+            ("ba:itemname_milk", new[] { "ba:itemname_milk", "ba:itemname_water", "ba:itemname_sodacan", "ba:itemname_energydrink", "ba:itemname_freshfood" }),
+            ("ba:itemname_limejuice", new[] { "ba:itemname_limejuice", "ba:itemname_water", "ba:itemname_sodacan", "ba:itemname_energydrink", "ba:itemname_freshfood" })
         };
 
         private readonly HashSet<string> _registeredIds = new(StringComparer.OrdinalIgnoreCase);
@@ -196,16 +206,19 @@ namespace AgricultureExpansion.Integration
                         regCount++;
                     }
 
-                    // Always ensure PrefabCache & ItemControllerCache are mapped on City load
-                    // (PrefabHelper.OnGameUnloaded clears both caches between scene loads).
+                    // Always ensure PrefabCache, ItemControllerCache, and UI ItemIconsCache are mapped on City load
+                    // (PrefabHelper.OnGameUnloaded & ItemHelper.ResetStaticData clear caches between scene loads).
                     GameEquipmentRegistrar.MapPrefabToTemplate(spec.ItemId, template.itemName);
+                    GameItemVisualHelper.RegisterItemIcon(spec.ItemId, spec.IconTemplateItemId, spec.TintColor, template.itemName);
 
                     if (spec.IsRetailSalable)
                     {
                         AttachToRetailStores(spec.ItemId, template.itemName);
+                        GameItemVisualHelper.RegisterShowcaseVisualSpec(spec.ItemId, spec.ShowcaseTemplateItemIds, spec.TintColor);
                         int patched = PatchShowcaseShelves(spec.ItemId, spec.ShowcaseTemplateItemIds);
                         if (patched == 0)
                         {
+                            GameItemVisualHelper.RegisterShowcaseVisualSpec(spec.ItemId, new[] { "ba:itemname_freshfood" }, spec.TintColor);
                             PatchShowcaseShelves(spec.ItemId, "ba:itemname_freshfood");
                         }
                         if (SaveGameManager.Current != null)
@@ -241,6 +254,7 @@ namespace AgricultureExpansion.Integration
                     vanillaItem.canPutInShoppingBasket = true;
 
                     AttachToRetailStores(vanillaItemId, vanillaItemId);
+                    GameItemVisualHelper.RegisterShowcaseVisualSpec(vanillaItemId, showcaseTemplates, null);
                     if (PatchShowcaseShelves(vanillaItemId, showcaseTemplates) > 0)
                         _patchedVanillaShowcaseIds.Add(vanillaItemId);
 
@@ -255,6 +269,9 @@ namespace AgricultureExpansion.Integration
                     ModLogger.Warn($"Failed to patch vanilla showcase item '{vanillaItemId}': {ex.Message}");
                 }
             }
+
+            GameItemVisualHelper.ClearSceneShelfCache();
+            GameItemVisualHelper.PatchAllSceneShelves();
 
             if (regCount > 0)
                 ModLogger.Info($"Registered {regCount} new agricultural product(s) into ItemsGetter & market catalogs.");
@@ -417,8 +434,10 @@ namespace AgricultureExpansion.Integration
                         continue;
                     }
 
-                    try { ShelfController.RegisterItemToShow(productId, shelf.itemName, templateItemName); }
-                    catch { }
+                    // Note: Do NOT call ShelfController.RegisterItemToShow here when we have no Unity AssetBundle
+                    // .prefab for the mod product — ShelfController.SpawnModShowcaseItems() clears all cloned children
+                    // and destroys the container if AssetService.FindAssetInAnyBundleByFileName returns null.
+                    // Instead, GameItemVisualHelper clones template visuals directly on live ShelfController instances.
 
                     if (!_originalShelfShowcase.ContainsKey(shelf))
                         _originalShelfShowcase[shelf] = shelf.itemsThatCanShowcase.ToArray();
@@ -502,6 +521,7 @@ namespace AgricultureExpansion.Integration
                 try { ItemsGetter.UnregisterModItem(id); } catch { }
             }
             _registeredIds.Clear();
+            GameItemVisualHelper.UnregisterAll();
         }
     }
 }

@@ -54,6 +54,7 @@ namespace AgricultureExpansion.Plugin
             _registeredModId = context.ModId;
             ModLogger.Initialize(context.Logger);
             ModLoc.LoadFallbackLocales(context.ModRootPath);
+            GameItemVisualHelper.SetModRootPath(context.ModRootPath);
 
             var config = FarmConfigLoader.LoadOrGetCached(context.ModRootPath);
             BusinessTypeRegistrar.TryRegisterAll(config);
@@ -125,10 +126,12 @@ namespace AgricultureExpansion.Plugin
         {
             ModLogger.Initialize(context.Logger);
             ModLoc.LoadFallbackLocales(context.ModRootPath);
+            GameItemVisualHelper.SetModRootPath(context.ModRootPath);
 
             var config = FarmConfigLoader.LoadOrGetCached(context.ModRootPath);
             AgriFarmInitMod.BusinessTypeRegistrar.TryRegisterAll(config);
             AgriFarmInitMod.EquipmentRegistrar.EnsurePrefabsMapped(config);
+            AgriFarmInitMod.ProductAdapter.RegisterAllModProducts();
             AgriBlueprintWarningRefresher.EnsureCreated();
             ModLogger.Info("Agriculture & Farming Expansion prefabs mapped for Blueprint Creator.");
             return Task.CompletedTask;
@@ -158,6 +161,7 @@ namespace AgricultureExpansion.Plugin
         {
             ModLogger.Initialize(context.Logger);
             ModLoc.LoadFallbackLocales(context.ModRootPath);
+            GameItemVisualHelper.SetModRootPath(context.ModRootPath);
 
             if (!AgriModSettings.EnableFarmingSystem)
                 return Task.CompletedTask;
