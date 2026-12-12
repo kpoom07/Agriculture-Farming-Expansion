@@ -53,6 +53,24 @@ namespace AgricultureExpansion.Integration
         private static readonly FieldInfo? DefaultMarketPriceField =
             typeof(Item).GetField("defaultMarketPrice", BindingFlags.NonPublic | BindingFlags.Instance);
 
+        private static readonly FieldInfo? BtCachedPrimaryProductsField =
+            typeof(BusinessType).GetField("_cachedPrimaryProducts", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo? BtCachedAllProductsField =
+            typeof(BusinessType).GetField("_cachedAllProducts", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo? BtCachedPrimaryRetailProductsField =
+            typeof(BusinessType).GetField("_cachedPrimaryRetailProducts", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static void InvalidateBusinessTypeProductCaches(BusinessType? bt)
+        {
+            if (bt == null)
+                return;
+            try { BtCachedPrimaryProductsField?.SetValue(bt, null); } catch { }
+            try { BtCachedAllProductsField?.SetValue(bt, null); } catch { }
+            try { BtCachedPrimaryRetailProductsField?.SetValue(bt, null); } catch { }
+        }
+
         private static readonly ModProductSpec[] AllModProducts =
         {
             // Seeds & Saplings (Inputs available via Importers)
@@ -148,7 +166,9 @@ namespace AgricultureExpansion.Integration
                         item = UnityEngine.Object.Instantiate(template);
                         item.name = spec.ItemId;
                         item.itemName = spec.ItemId;
-                        item.type = ItemType.RetailProduct;
+                        item.type = spec.IsRetailSalable
+                            ? (ItemType.RetailProduct | (template.type & ItemType.ForSale))
+                            : ItemType.RetailProduct;
                         item.wholesalePrice = Math.Max(1f, spec.WholesalePrice);
                         DefaultMarketPriceField?.SetValue(item, Math.Max(2f, spec.RetailPrice));
                         item.isADemandedProduct = spec.IsRetailSalable;
@@ -238,6 +258,16 @@ namespace AgricultureExpansion.Integration
 
             if (regCount > 0)
                 ModLogger.Info($"Registered {regCount} new agricultural product(s) into ItemsGetter & market catalogs.");
+
+            if (_originalBusinessProducts.Count > 0)
+            {
+                var names = _originalBusinessProducts.Keys
+                    .Where(bt => bt != null && !string.IsNullOrWhiteSpace(bt.businessTypeName))
+                    .Select(bt => bt.businessTypeName)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                ModLogger.Info($"Attached farm retail products to {names.Count} retail BusinessType(s): {string.Join(", ", names)}");
+            }
         }
 
         private static void SanitizeClonedTags(Item item, bool isRetailSalable)
@@ -275,22 +305,75 @@ namespace AgricultureExpansion.Integration
             }
         }
 
+        private static readonly HashSet<string> GroceryMarkerProductIds = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "ba:itemname_freshfood",
+            "ba:itemname_frozenfood",
+            "ba:itemname_lettuce",
+            "ba:itemname_apple",
+            "ba:itemname_tomato",
+            "ba:itemname_banana",
+            "ba:itemname_carrot",
+            "ba:itemname_pear"
+        };
+
+        private static bool IsGroceryOrProduceStore(BusinessType? bt)
+        {
+            if (bt == null || bt.businessProducts == null || !bt.spawnCustomers)
+                return false;
+
+            string name = bt.businessTypeName ?? string.Empty;
+            if (name.StartsWith("agrifarm:", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (name.IndexOf("supermarket", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("grocery", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("fruitandveg", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("minimarket", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return bt.businessProducts.Any(bp =>
+                bp != null &&
+                bp.impact > 0f &&
+                !string.IsNullOrWhiteSpace(bp.itemName) &&
+                GroceryMarkerProductIds.Contains(bp.itemName));
+        }
+
         private void AttachToRetailStores(string productId, string templateItemName)
         {
-            var targetStoreIds = new[]
+            var candidateNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "ba:businesstype_supermarket",
-                "ba:businesstype_fruitandvegetablestore"
+                "ba:businesstype_fruitandvegetablestore",
+                "ba:businesstype_grocerystore"
             };
 
-            foreach (var storeId in targetStoreIds)
+            try
+            {
+                if (BusinessTypeHelper.BusinessTypeNames != null)
+                {
+                    foreach (var btName in BusinessTypeHelper.BusinessTypeNames)
+                    {
+                        if (!string.IsNullOrWhiteSpace(btName))
+                            candidateNames.Add(btName);
+                    }
+                }
+            }
+            catch { }
+
+            foreach (var storeId in candidateNames)
             {
                 var bt = BusinessTypeHelper.GetData(storeId);
-                if (bt == null || bt.businessProducts == null)
+                if (!IsGroceryOrProduceStore(bt))
                     continue;
 
-                if (bt.businessProducts.Any(bp => bp != null && string.Equals(bp.itemName, productId, StringComparison.OrdinalIgnoreCase)))
+                if (bt!.businessProducts.Any(bp => bp != null && string.Equals(bp.itemName, productId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    InvalidateBusinessTypeProductCaches(bt);
                     continue;
+                }
 
                 if (!_originalBusinessProducts.ContainsKey(bt))
                     _originalBusinessProducts[bt] = bt.businessProducts.ToArray();
@@ -298,6 +381,8 @@ namespace AgricultureExpansion.Integration
                 bt.businessProducts = bt.businessProducts
                     .Concat(new[] { new BusinessProduct { itemName = productId, impact = 0.50f } })
                     .ToArray();
+
+                InvalidateBusinessTypeProductCaches(bt);
             }
         }
 
@@ -376,7 +461,10 @@ namespace AgricultureExpansion.Integration
             foreach (var kv in _originalBusinessProducts)
             {
                 if (kv.Key != null)
+                {
                     kv.Key.businessProducts = kv.Value;
+                    InvalidateBusinessTypeProductCaches(kv.Key);
+                }
             }
             _originalBusinessProducts.Clear();
 

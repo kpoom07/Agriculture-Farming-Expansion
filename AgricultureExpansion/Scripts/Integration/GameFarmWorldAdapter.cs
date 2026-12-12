@@ -563,6 +563,16 @@ namespace AgricultureExpansion.Integration
                     }
                     else
                     {
+                        int slotCap = boxSize;
+                        try
+                        {
+                            var probe = new CargoInstance(itemId, 1, Math.Max(1f, unitWholesalePrice), paid: true);
+                            int nativeCap = probe.GetMaxStockCapacity(shelf);
+                            if (nativeCap > slotCap)
+                                slotCap = nativeCap;
+                        }
+                        catch { }
+
                         // 1. Top up existing partial cargo stacks of the same item
                         if (shelf.cargoInstances != null)
                         {
@@ -571,8 +581,10 @@ namespace AgricultureExpansion.Integration
                                 if (remaining <= 0) break;
                                 if (existing == null || !string.Equals(existing.itemName, itemId, StringComparison.OrdinalIgnoreCase))
                                     continue;
+                                if (existing.nestedCargoInstances != null && existing.nestedCargoInstances.Count > 0)
+                                    continue;
 
-                                int room = Math.Max(0, boxSize - existing.amount);
+                                int room = Math.Max(0, slotCap - existing.amount);
                                 if (room > 0)
                                 {
                                     int add = Math.Min(remaining, room);
@@ -583,10 +595,12 @@ namespace AgricultureExpansion.Integration
                             }
                         }
 
-                        // 2. Add new CargoInstance boxes while shelf has capacity
+                        // 2. Add new CargoInstance boxes directly (native ba:itemname_palletshelf & shelves
+                        // store product CargoInstances directly in cargoInstances so CountTotalResourcesInStock,
+                        // CountResourcesInPallets, Warehouse UI, and Logistics Delivery all recognize them)
                         while (remaining > 0)
                         {
-                            int chunk = Math.Min(remaining, boxSize);
+                            int chunk = Math.Min(remaining, slotCap);
                             var box = new CargoInstance(itemId, chunk, Math.Max(1f, unitWholesalePrice), paid: true);
                             if (!shelf.TryToAddToCargo(box))
                                 break;
@@ -882,15 +896,114 @@ namespace AgricultureExpansion.Integration
 
         private static bool IsPalletOnlyShelf(string? itemName, Item? def)
         {
-            if (string.Equals(itemName, "ba:itemname_palletshelf", StringComparison.OrdinalIgnoreCase))
-                return true;
-
+            // Native ba:itemname_palletshelf stores retail product CargoInstances directly in
+            // shelf.cargoInstances (verified against BuildingHelper.CountResourcesInPallets &
+            // BuildingHelper.GetItemsWithStock). Only treat a shelf as pallet-wrapper-only if
+            // its actual itemsWhitelist strictly restricts it to ba:itemname_pallet.
             if (def?.itemsWhitelist != null && def.itemsWhitelist.Length > 0)
             {
-                return def.itemsWhitelist.Any(w => string.Equals(w, "ba:itemname_pallet", StringComparison.OrdinalIgnoreCase));
+                return def.itemsWhitelist.All(w => string.Equals(w, "ba:itemname_pallet", StringComparison.OrdinalIgnoreCase));
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Recovers any goods previously wrapped inside legacy CargoInstance("ba:itemname_pallet")
+        /// with nestedCargoInstances on normal shelves / ba:itemname_palletshelf, unwrapping them
+        /// into direct CargoInstances so native Warehouse UI & Delivery recognize them immediately.
+        /// </summary>
+        public int MigrateLegacyNestedPalletCargo()
+        {
+            if (SaveGameManager.Current == null)
+                return 0;
+
+            int totalRecoveredUnits = 0;
+            try
+            {
+                var playerRegs = BuildingHelper.GetPlayerBuildingRegistrations(null, null);
+                if (playerRegs == null)
+                    return 0;
+
+                foreach (var reg in playerRegs)
+                {
+                    if (reg?.itemInstances == null || reg.Address == null)
+                        continue;
+
+                    string addressKey = FormatAddressKey(reg.Address);
+                    var toUnwrap = new List<(ItemInstance Shelf, CargoInstance Outer, List<NestedCargoInstance> Nested)>();
+
+                    foreach (var shelf in reg.itemInstances.Values)
+                    {
+                        if (shelf?.cargoInstances == null || shelf.cargoInstances.Count == 0)
+                            continue;
+
+                        var shelfDef = shelf.ItemCached ?? ItemsGetter.GetByName(shelf.itemName, suppressError: true);
+                        if (IsPalletOnlyShelf(shelf.itemName, shelfDef))
+                            continue;
+
+                        foreach (var outer in shelf.cargoInstances)
+                        {
+                            if (outer == null || !string.Equals(outer.itemName, "ba:itemname_pallet", StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            if (outer.nestedCargoInstances == null || outer.nestedCargoInstances.Count == 0)
+                                continue;
+
+                            toUnwrap.Add((shelf, outer, outer.nestedCargoInstances.ToList()));
+                        }
+                    }
+
+                    if (toUnwrap.Count == 0)
+                        continue;
+
+                    int buildingRecovered = 0;
+                    foreach (var (shelf, outer, nestedList) in toUnwrap)
+                    {
+                        // Remove wrapper pallet first to free its slot on the shelf
+                        try { shelf.RemoveFromCargo(outer); }
+                        catch { shelf.cargoInstances?.Remove(outer); }
+
+                        var leftovers = new List<NestedCargoInstance>();
+                        foreach (var nested in nestedList)
+                        {
+                            if (nested == null || string.IsNullOrWhiteSpace(nested.itemName) || nested.amount <= 0)
+                                continue;
+
+                            float price = nested.pricePerUnit > 0f ? nested.pricePerUnit : GetItemWholesalePrice(nested.itemName);
+                            int deposited = TryDepositPhysicalItemStock(addressKey, nested.itemName, nested.amount, price);
+                            buildingRecovered += deposited;
+
+                            if (deposited < nested.amount)
+                            {
+                                leftovers.Add(new NestedCargoInstance(nested.itemName, nested.amount - deposited, price, nested.customColors));
+                            }
+                        }
+
+                        if (leftovers.Count > 0)
+                        {
+                            outer.nestedCargoInstances = leftovers;
+                            shelf.TryToAddToCargo(outer);
+                        }
+
+                        try { shelf.OnItemsInCargoUpdated()?.Invoke(); } catch { }
+                    }
+
+                    if (buildingRecovered > 0)
+                    {
+                        totalRecoveredUnits += buildingRecovered;
+                        ModLogger.Info($"Unwrapped {buildingRecovered} legacy nested-pallet unit(s) into direct native shelf cargo at '{reg.BusinessName}'.");
+                    }
+                }
+
+                if (totalRecoveredUnits > 0)
+                    SaveGameManager.MarkChange();
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Warn($"Failed to migrate legacy nested pallet cargo: {ex.Message}");
+            }
+
+            return totalRecoveredUnits;
         }
 
         private static bool IsValidNativeProduceStorage(ItemInstance inst)

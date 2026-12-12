@@ -173,6 +173,7 @@ namespace AgricultureExpansion.Plugin
             _saveManager.LoadFromCurrentGame();
 
             var worldAdapter = new GameFarmWorldAdapter(config);
+            worldAdapter.MigrateLegacyNestedPalletCargo();
             var economyAdapter = new GameEconomyAdapter();
             var eduAdapter = new AgriEducationAdapter();
             var rivalWorldAdapter = new GameRivalFarmBuilder();
