@@ -160,6 +160,16 @@ namespace AgricultureExpansion.Models
         [JsonProperty("unworkedPenaltyMultiplier")] public float UnworkedPenaltyMultiplier { get; set; } = 0f;
         [JsonProperty("coldStorageSpoilageReduction")] public float ColdStorageSpoilageReduction { get; set; } = 0.70f;
         [JsonProperty("baseDailySpoilageRate")] public float BaseDailySpoilageRate { get; set; } = 0.04f;
+
+        // Processing machine global tuning
+        [JsonProperty("processingSpeedMultiplier")] public float ProcessingSpeedMultiplier { get; set; } = 1.0f;
+        [JsonProperty("processingOutputMultiplier")] public float ProcessingOutputMultiplier { get; set; } = 1.0f;
+
+        // Machine-operator skill scaling (linear between 0% and 100% average operator skill)
+        [JsonProperty("operatorSkillSpeedAtZero")] public float OperatorSkillSpeedAtZero { get; set; } = 0.8f;
+        [JsonProperty("operatorSkillSpeedAtMax")] public float OperatorSkillSpeedAtMax { get; set; } = 3.0f;
+        [JsonProperty("operatorSkillOutputAtZero")] public float OperatorSkillOutputAtZero { get; set; } = 1.0f;
+        [JsonProperty("operatorSkillOutputAtMax")] public float OperatorSkillOutputAtMax { get; set; } = 3.0f;
     }
 
     public sealed class FarmConfigDatabase

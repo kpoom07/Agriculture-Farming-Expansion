@@ -1200,6 +1200,49 @@ namespace AgricultureExpansion.Tests
                 Assert(world.GetPhysicalItemStock(farmAddr, "agrifarm:itemname_eggcarton") == 0, "Exported egg cartons must be consumed from farm");
             });
 
+            RunTest("Operator skill % scales processing speed and output", () =>
+            {
+                var proc = new ProcessingService(config);
+                Assert(Math.Abs(proc.GetOperatorSpeedMultiplier(-1f) - 1f) < 0.001f, "Unknown skill must be neutral speed");
+                Assert(Math.Abs(proc.GetOperatorSpeedMultiplier(0f) - config.Balance.OperatorSkillSpeedAtZero) < 0.001f, "0% skill speed");
+                Assert(Math.Abs(proc.GetOperatorSpeedMultiplier(100f) - config.Balance.OperatorSkillSpeedAtMax) < 0.001f, "100% skill speed");
+                Assert(proc.GetOperatorOutputMultiplier(100f) > proc.GetOperatorOutputMultiplier(20f), "Higher skill must yield more output");
+
+                (int hours, int produced) RunCheese(float skill)
+                {
+                    var world = new MockWorldAdapter();
+                    string addr = "skill|test_st";
+                    var farm = new FarmFacilityData { AddressKey = addr, StorageRackCount = 4 };
+                    var m = new FarmStationState { InstanceId = "pz", EquipmentId = "pasteurizer_machine", Kind = StationKind.ProcessingMachine };
+                    farm.Stations.Add(m);
+                    world.AddStock(addr, "ba:itemname_milk", 12);
+                    Assert(proc.ConfigureMachineRecipe(m, "artisan_cheese", out var err), err);
+                    for (int h = 1; h <= 24; h++)
+                    {
+                        int got = proc.ProcessHourlyMachineTick(farm, m, world, 1f, requireStaff: true, requireConnectedLines: false, operatorSkillPct: skill);
+                        if (got > 0) return (h, got);
+                    }
+                    return (99, 0);
+                }
+
+                var low = RunCheese(10f);
+                var high = RunCheese(100f);
+                Assert(high.produced > 0 && low.produced > 0, $"Both runs must finish (low={low.produced}, high={high.produced})");
+                Assert(high.hours < low.hours, $"100% operator must finish faster ({high.hours}h vs {low.hours}h)");
+                Assert(high.produced > low.produced, $"100% operator must produce more ({high.produced} vs {low.produced})");
+
+                var staff = new List<FarmEmployeeSnapshot>
+                {
+                    new() { IsWorkingNow = true, PrimarySkillName = "agrifarm:skill_farmworker", PrimarySkillPct = 90f },
+                    new() { IsWorkingNow = true, PrimarySkillName = "agrifarm:skill_packagingworker", PrimarySkillPct = 70f },
+                    new() { IsWorkingNow = true, PrimarySkillName = "ba:skill_cleaning", PrimarySkillPct = 5f },
+                    new() { IsWorkingNow = false, PrimarySkillName = "agrifarm:skill_farmworker", PrimarySkillPct = 0f },
+                };
+                float avg = FarmSimulationCoordinator.ComputeOperatorAverageSkill(staff);
+                Assert(Math.Abs(avg - 80f) < 0.01f, $"Operator avg must exclude cleaners/off-shift, got {avg}");
+                Assert(FarmSimulationCoordinator.ComputeOperatorAverageSkill(new List<FarmEmployeeSnapshot>()) < 0f, "No staff -> -1");
+            });
+
             Console.WriteLine($"\n=== Test Summary: {_passed} passed, {_failed} failed ===");
             return _failed == 0 ? 0 : 1;
         }

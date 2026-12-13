@@ -39,6 +39,8 @@ namespace AgricultureExpansion.Models
         public string SelectedRecipeId { get; set; } = string.Empty;
         public bool InputsReservedForCurrentBatch { get; set; }
         public float ProcessingProgressHours { get; set; }
+        /// <summary>Fractional output carried between batches so skill/output bonuses never round away.</summary>
+        public float OutputFractionCarry { get; set; }
 
         // Modular Production Line connectivity & inline conveyor buffer
         public string LineId { get; set; } = string.Empty;
@@ -129,6 +131,8 @@ namespace AgricultureExpansion.Models
         public int ActiveOnShiftStaffCount { get; set; }
         public float AssignedStaffStationCapacity { get; set; }
         public float ActiveStaffStationCapacity { get; set; }
+        /// <summary>Average primary-skill % of on-shift machine operators (-1 when nobody is on shift).</summary>
+        public float ActiveOperatorAvgSkillPct { get; set; } = -1f;
         public float DailyStaffWageEstimate { get; set; }
 
         // Farm-to-Warehouse Vehicle Logistics & Auto-Dispatch

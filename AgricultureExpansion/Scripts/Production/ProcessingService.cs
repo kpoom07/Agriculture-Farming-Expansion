@@ -66,7 +66,8 @@ namespace AgricultureExpansion.Production
             IFarmWorldAdapter world,
             float staffEfficiency,
             bool requireStaff,
-            bool requireConnectedLines = true)
+            bool requireConnectedLines = true,
+            float operatorSkillPct = -1f)
         {
             if (!machine.IsEnabled)
             {
@@ -137,25 +138,38 @@ namespace AgricultureExpansion.Production
 
             var eqDef = _config.GetEquipment(machine.EquipmentId);
             float lineSpeed = ProductionLineService.GetLineSpeedMultiplier(machine);
-            float speed = (eqDef?.SpeedMultiplier ?? 1f) * lineSpeed * (isCompost ? 1f : (requireStaff ? Math.Max(0.4f, staffEfficiency) : 1f));
+            float skillSpeed = isCompost ? 1f : GetOperatorSpeedMultiplier(operatorSkillPct);
+            float globalSpeed = Math.Max(0.01f, _config.Balance.ProcessingSpeedMultiplier);
+            float speed = (eqDef?.SpeedMultiplier ?? 1f) * lineSpeed * globalSpeed * skillSpeed
+                          * (isCompost ? 1f : (requireStaff ? Math.Max(0.4f, staffEfficiency) : 1f));
             machine.ProcessingProgressHours += speed;
             machine.Condition = Math.Max(0f, machine.Condition - _config.Balance.EquipmentDailyWearPerHour * 1.15f);
 
             string lineTag = !string.IsNullOrEmpty(machine.LineId)
                 ? $" [{machine.LineId} {machine.LineStageIndex}/{machine.LineTotalStages}]"
                 : string.Empty;
+            float skillOutput = isCompost ? 1f : GetOperatorOutputMultiplier(operatorSkillPct);
+            string skillTag = (!isCompost && operatorSkillPct >= 0f)
+                ? $" | ช่าง {operatorSkillPct:F0}% เร็ว x{skillSpeed:F2} ผลผลิต x{skillOutput:F2}"
+                : string.Empty;
 
             if (machine.ProcessingProgressHours < recipe.ProcessingHours)
             {
                 machine.WorkState = StationWorkState.Running;
                 int pct = (int)Math.Min(99, Math.Round((machine.ProcessingProgressHours / Math.Max(1f, recipe.ProcessingHours)) * 100f));
-                machine.StatusNote = $"Processing {recipe.DisplayName} ({pct}%){lineTag}";
+                machine.StatusNote = $"Processing {recipe.DisplayName} ({pct}%){lineTag}{skillTag}";
                 return 0;
             }
 
+            // Output bonus from global multiplier + operator skill; fractional remainder carries to the next batch
+            float globalOutput = Math.Max(0f, _config.Balance.ProcessingOutputMultiplier);
+            float exactOutput = recipe.OutputQuantity * globalOutput * skillOutput + machine.OutputFractionCarry;
+            int outputQty = Math.Max(1, (int)Math.Floor(exactOutput));
+            float pendingCarry = Math.Max(0f, exactOutput - outputQty);
+
             // Deliver finished/intermediate goods to downstream inline machine buffer or Native Storage Shelves
             int deposited = ProductionLineService.DeliverOutputToLineOrStorage(
-                farm, machine, world, _config, recipe.OutputItemId, recipe.OutputQuantity, 12f);
+                farm, machine, world, _config, recipe.OutputItemId, outputQty, 12f);
             if (deposited <= 0)
             {
                 machine.WorkState = StationWorkState.StorageFull;
@@ -174,9 +188,28 @@ namespace AgricultureExpansion.Production
 
             machine.InputsReservedForCurrentBatch = false;
             machine.ProcessingProgressHours = 0f;
+            machine.OutputFractionCarry = pendingCarry;
             machine.WorkState = StationWorkState.Running;
-            machine.StatusNote = $"Completed {deposited}x {recipe.DisplayName}{lineTag}";
+            machine.StatusNote = $"Completed {deposited}x {recipe.DisplayName}{lineTag}{skillTag}";
             return deposited;
+        }
+
+        /// <summary>Speed multiplier from average operator skill (neutral 1.0 when skill is unknown).</summary>
+        public float GetOperatorSpeedMultiplier(float operatorSkillPct)
+        {
+            if (operatorSkillPct < 0f) return 1f;
+            float t = Math.Max(0f, Math.Min(100f, operatorSkillPct)) / 100f;
+            var b = _config.Balance;
+            return Math.Max(0.05f, b.OperatorSkillSpeedAtZero + (b.OperatorSkillSpeedAtMax - b.OperatorSkillSpeedAtZero) * t);
+        }
+
+        /// <summary>Output multiplier from average operator skill (neutral 1.0 when skill is unknown).</summary>
+        public float GetOperatorOutputMultiplier(float operatorSkillPct)
+        {
+            if (operatorSkillPct < 0f) return 1f;
+            float t = Math.Max(0f, Math.Min(100f, operatorSkillPct)) / 100f;
+            var b = _config.Balance;
+            return Math.Max(0f, b.OperatorSkillOutputAtZero + (b.OperatorSkillOutputAtMax - b.OperatorSkillOutputAtZero) * t);
         }
     }
 }

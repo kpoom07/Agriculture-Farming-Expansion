@@ -458,6 +458,20 @@ namespace AgricultureExpansion.UI
                 int activeCap = Mathf.FloorToInt(farm.ActiveStaffStationCapacity);
                 box.RowWords("กำลังดูแลเครื่อง (3-9/คน)", $"{farm.Stations.Count} / {maxCap} เครื่อง (เข้ากะ {activeCap})",
                     maxCap >= farm.Stations.Count ? RloCellTone.Green : RloCellTone.Yellow);
+                if (farm.ActiveOperatorAvgSkillPct >= 0f)
+                {
+                    var b = FarmConfigLoader.GetCached()?.Balance ?? new BalanceConfig();
+                    float t = Mathf.Clamp01(farm.ActiveOperatorAvgSkillPct / 100f);
+                    float spd = b.OperatorSkillSpeedAtZero + (b.OperatorSkillSpeedAtMax - b.OperatorSkillSpeedAtZero) * t;
+                    float outp = b.OperatorSkillOutputAtZero + (b.OperatorSkillOutputAtMax - b.OperatorSkillOutputAtZero) * t;
+                    box.RowWords("ทักษะช่างคุมเครื่อง (เข้ากะ)",
+                        $"{farm.ActiveOperatorAvgSkillPct:F0}% → เร็ว x{spd * b.ProcessingSpeedMultiplier:F2} / ผลผลิต x{outp * b.ProcessingOutputMultiplier:F2}",
+                        farm.ActiveOperatorAvgSkillPct >= 70f ? RloCellTone.Green : (farm.ActiveOperatorAvgSkillPct >= 40f ? RloCellTone.Plain : RloCellTone.Yellow));
+                }
+                else
+                {
+                    box.RowWords("ทักษะช่างคุมเครื่อง (เข้ากะ)", "ไม่มีพนักงานเข้ากะ", RloCellTone.Yellow);
+                }
                 box.RowWords("มูลค่าผลผลิตวันนี้", $"${estOutput:N0}", RloCellTone.Green);
                 float net = estOutput - estCosts;
                 box.RowWords("กำไรสุทธิคาดการณ์/วัน", $"${net:N0}", net >= 0f ? RloCellTone.Green : RloCellTone.Red);

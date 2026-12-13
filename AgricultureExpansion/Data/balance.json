@@ -23,5 +23,11 @@
   "maxStationsPerWorkerFullEfficiency": 4,
   "unworkedPenaltyMultiplier": 0.0,
   "coldStorageSpoilageReduction": 0.70,
-  "baseDailySpoilageRate": 0.04
+  "baseDailySpoilageRate": 0.04,
+  "processingSpeedMultiplier": 1.0,
+  "processingOutputMultiplier": 1.0,
+  "operatorSkillSpeedAtZero": 0.8,
+  "operatorSkillSpeedAtMax": 3.0,
+  "operatorSkillOutputAtZero": 1.0,
+  "operatorSkillOutputAtMax": 3.0
 }

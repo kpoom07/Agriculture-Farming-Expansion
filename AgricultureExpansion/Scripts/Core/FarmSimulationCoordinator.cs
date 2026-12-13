@@ -201,6 +201,26 @@ namespace AgricultureExpansion.Core
             return 3f + (clamped / 100f) * 6f;
         }
 
+        /// <summary>
+        /// Average primary-skill % of on-shift machine operators. Cleaners and drivers/warehouse logistics staff
+        /// are excluded unless they are the only people on shift. Returns -1 when nobody is on shift.
+        /// </summary>
+        public static float ComputeOperatorAverageSkill(IEnumerable<FarmEmployeeSnapshot> staff)
+        {
+            var onShift = staff.Where(e => !e.IsAbsent && e.IsWorkingNow).ToList();
+            if (onShift.Count == 0)
+                return -1f;
+
+            var operators = onShift
+                .Where(e => !(e.PrimarySkillName ?? string.Empty).ToLowerInvariant().Contains("cleaning") &&
+                            !FarmWarehouseDispatchService.IsDriverCapableSkill(e.PrimarySkillName))
+                .ToList();
+            if (operators.Count == 0)
+                operators = onShift;
+
+            return operators.Average(e => Math.Max(0f, Math.Min(100f, e.PrimarySkillPct)));
+        }
+
         private void SyncStaffSnapshot(FarmFacilityData farm)
         {
             var staff = World.GetEmployeesAtAddress(farm.AddressKey);
@@ -210,6 +230,7 @@ namespace AgricultureExpansion.Core
             farm.ActiveStaffStationCapacity = staff
                 .Where(e => !e.IsAbsent && e.IsWorkingNow)
                 .Sum(e => ComputeWorkerStationCapacity(e.PrimarySkillPct));
+            farm.ActiveOperatorAvgSkillPct = ComputeOperatorAverageSkill(staff);
             farm.DailyStaffWageEstimate = staff.Sum(e => e.HourlyWage * (e.AssignedWeeklyHours / 7f));
             farm.TodayKpi.DailyEmployeeWageEstimate = farm.DailyStaffWageEstimate;
         }
@@ -265,7 +286,7 @@ namespace AgricultureExpansion.Core
                     else if (station.Kind == StationKind.ProcessingMachine)
                     {
                         summary.TotalProcessed += Processing.ProcessHourlyMachineTick(
-                            farm, station, World, staffEfficiency, requireStaff, requireConnectedLines);
+                            farm, station, World, staffEfficiency, requireStaff, requireConnectedLines, farm.ActiveOperatorAvgSkillPct);
                     }
 
                     if (station.WorkState == StationWorkState.Running) runningCount++;
