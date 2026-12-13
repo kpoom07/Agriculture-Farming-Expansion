@@ -150,6 +150,7 @@ namespace AgricultureExpansion.Plugin
         private FarmSaveManager? _saveManager;
         private FarmSimulationCoordinator? _coordinator;
         private FarmDashboardUI? _dashboardUi;
+        private BizManFarmInventoryBridge? _bizManInventoryBridge;
         private AgriUniversityPhoneApp? _universityApp;
         private FarmWorldController? _worldController;
         private AgriUniversityCampusController? _campusController;
@@ -190,6 +191,7 @@ namespace AgricultureExpansion.Plugin
             AgriUniversityService.ExternalCourseHoldsProvider = RLOUniversityBridge.HoldsCourse;
             SubscribeEvents();
             _dashboardUi = FarmDashboardUI.Create(_coordinator, _saveManager);
+            _bizManInventoryBridge = BizManFarmInventoryBridge.Create();
             _worldController = FarmWorldController.Create(_coordinator, _saveManager);
 
             if (RLOUniversityBridge.IsInstalled)
@@ -217,6 +219,12 @@ namespace AgricultureExpansion.Plugin
             {
                 UnityEngine.Object.Destroy(_dashboardUi.gameObject);
                 _dashboardUi = null;
+            }
+
+            if (_bizManInventoryBridge != null)
+            {
+                UnityEngine.Object.Destroy(_bizManInventoryBridge.gameObject);
+                _bizManInventoryBridge = null;
             }
 
             if (_universityApp != null)
