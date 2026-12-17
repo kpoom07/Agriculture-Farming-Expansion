@@ -6,6 +6,7 @@ using System.Reflection;
 using AgricultureExpansion.Core;
 using AgricultureExpansion.Models;
 using AgricultureExpansion.Production;
+using AgricultureExpansion.Utilities;
 using BigAmbitions.Items;
 using Helpers;
 using Player.HUD.ItemWarningIcons;
@@ -25,10 +26,12 @@ namespace AgricultureExpansion.Integration
         private static float _lastCacheUnscaledTime = -10f;
         private static bool _hasCachedSnapshot;
         private static bool _lastScanUsedSceneFind;
+        private static int _lastControllerCount = -1;
         private static readonly List<PlacedStationSnapshot> CachedLiveSnapshot = new();
         private static readonly Dictionary<ItemInstance, string> CachedInstanceToId = new();
         private static readonly Dictionary<string, string> CachedStringIdToLiveId = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, StationConnectionFlags> CachedFlagsById = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, (bool Valid, string EquipmentId, StationKind Kind)> ItemResolutionCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly List<AgriProductionLineRequirement> CreatedRequirements = new();
 
         public static AgriProductionLineRequirement Create(AgriRequirementKind kind, string locKey)
@@ -48,6 +51,7 @@ namespace AgricultureExpansion.Integration
             _lastCacheUnscaledTime = -10f;
             _hasCachedSnapshot = false;
             _lastScanUsedSceneFind = false;
+            _lastControllerCount = -1;
             CachedLiveSnapshot.Clear();
             CachedInstanceToId.Clear();
             CachedStringIdToLiveId.Clear();
@@ -57,6 +61,7 @@ namespace AgricultureExpansion.Integration
         public static void CleanupAll()
         {
             InvalidateCache();
+            ItemResolutionCache.Clear();
             for (int i = 0; i < CreatedRequirements.Count; i++)
             {
                 if (CreatedRequirements[i] != null)
@@ -213,11 +218,28 @@ namespace AgricultureExpansion.Integration
 
         private static void RefreshLiveSnapshotIfNeeded(FarmConfigDatabase config, bool forceSceneScan)
         {
-            float now = Time.unscaledTime;
-            if (!forceSceneScan && _hasCachedSnapshot && now - _lastCacheUnscaledTime < 1.0f)
-                return;
+            var bm = BuildingManager.Instance;
+            if (!forceSceneScan && _hasCachedSnapshot)
+            {
+                // In live City / Farm interiors, keep the cached connection graph valid indefinitely
+                // until FarmWorldController explicitly calls InvalidateCache() on enter/exit/layout change
+                // or the building's item controller count changes. This eliminates the 1.0s periodic O(N^2) rebuild spike.
+                if (bm != null)
+                {
+                    int curCount = bm.allItemControllers != null ? bm.allItemControllers.Count : 0;
+                    if (curCount == _lastControllerCount)
+                        return;
+                }
+                else if (Time.unscaledTime - _lastCacheUnscaledTime < 1.0f)
+                {
+                    return;
+                }
+            }
 
-            _lastCacheUnscaledTime = now;
+            using var _pm = FarmPerfDiagnostics.MarkerRequirementEval.Auto();
+            using var _sw = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.RequirementEval);
+
+            _lastCacheUnscaledTime = Time.unscaledTime;
             _hasCachedSnapshot = true;
             CachedLiveSnapshot.Clear();
             CachedInstanceToId.Clear();
@@ -229,26 +251,29 @@ namespace AgricultureExpansion.Integration
                 // ALWAYS prefer Big Ambitions' own BuildingManager.Instance.allItemControllers (O(N) in current
                 // building, zero FindObjectsOfType scene-scan overhead!) even when paused / in-game edit mode!
                 // Only fall back to FindObjectsOfType when BuildingManager is absent (Blueprint Creator).
-                IReadOnlyList<ItemController>? controllers = (!forceSceneScan && BuildingManager.Instance != null)
-                    ? BuildingManager.Instance.allItemControllers
+                IReadOnlyList<ItemController>? controllers = (!forceSceneScan && bm != null)
+                    ? bm.allItemControllers
                     : null;
 
                 if (controllers == null || controllers.Count == 0)
                 {
-                    if (BuildingManager.Instance == null || forceSceneScan)
+                    if (bm == null || forceSceneScan)
                     {
                         controllers = UnityEngine.Object.FindObjectsOfType<ItemController>();
                         _lastScanUsedSceneFind = true;
+                        _lastControllerCount = -1;
                     }
                     else
                     {
                         _lastScanUsedSceneFind = false;
+                        _lastControllerCount = 0;
                         return;
                     }
                 }
                 else
                 {
                     _lastScanUsedSceneFind = false;
+                    _lastControllerCount = controllers.Count;
                 }
 
                 for (int i = 0; i < controllers.Count; i++)
@@ -363,6 +388,13 @@ namespace AgricultureExpansion.Integration
             out string equipmentId,
             out StationKind kind)
         {
+            if (ItemResolutionCache.TryGetValue(itemName, out var cached))
+            {
+                equipmentId = cached.EquipmentId;
+                kind = cached.Kind;
+                return cached.Valid;
+            }
+
             kind = StationKind.Support;
             string? eqId = GameEquipmentRegistrar.TryExtractEquipmentId(itemName, config);
             if (string.IsNullOrEmpty(eqId))
@@ -376,6 +408,7 @@ namespace AgricultureExpansion.Integration
             if (string.IsNullOrEmpty(eqId))
             {
                 equipmentId = string.Empty;
+                ItemResolutionCache[itemName] = (false, string.Empty, StationKind.Support);
                 return false;
             }
 
@@ -390,6 +423,7 @@ namespace AgricultureExpansion.Integration
                 "Storage" => StationKind.Storage,
                 _ => StationKind.Support
             };
+            ItemResolutionCache[itemName] = (true, equipmentId, kind);
             return true;
         }
     }

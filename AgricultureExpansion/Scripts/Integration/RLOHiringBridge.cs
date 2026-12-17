@@ -39,6 +39,38 @@ namespace AgricultureExpansion.Integration
         private static MethodInfo? _openRolesMethod;
         private static bool _lookupDone;
 
+        // Cached person & profile FieldInfos (populated once on first RLO person seen, avoiding GetField() per loop iteration)
+        private static Type? _cachedPersonType;
+        private static FieldInfo? _personAtField;
+        private static FieldInfo? _personGameField;
+        private static FieldInfo? _personFileField;
+        private static FieldInfo? _personNameField;
+        private static Type? _cachedProfileType;
+        private static FieldInfo? _profileRoleField;
+        private static FieldInfo? _profileIdField;
+        private static FieldInfo? _profileNameField;
+        private static FieldInfo? _profileWageField;
+
+        private static void EnsurePersonFieldsCached(Type pType)
+        {
+            if (_cachedPersonType == pType) return;
+            _cachedPersonType = pType;
+            _personAtField = pType.GetField("At");
+            _personGameField = pType.GetField("Game");
+            _personFileField = pType.GetField("File");
+            _personNameField = pType.GetField("Name");
+        }
+
+        private static void EnsureProfileFieldsCached(Type prType)
+        {
+            if (_cachedProfileType == prType) return;
+            _cachedProfileType = prType;
+            _profileRoleField = prType.GetField("Role");
+            _profileIdField = prType.GetField("Id");
+            _profileNameField = prType.GetField("Name");
+            _profileWageField = prType.GetField("Wage");
+        }
+
         public static bool IsAvailable => GetTechDirectorInstance() != null;
 
         private static object? GetTechDirectorInstance()
@@ -105,6 +137,47 @@ namespace AgricultureExpansion.Integration
         }
 
         /// <summary>
+        /// Zero-allocation fast check for whether any off-payroll RLO professional is assigned to the given address.
+        /// </summary>
+        public static bool HasOffPayrollRLOStaffAtAddress(int streetNumber, string streetName)
+        {
+            if (string.IsNullOrEmpty(streetName))
+                return false;
+
+            var inst = GetTechDirectorInstance();
+            if (inst == null || _peopleProp == null)
+                return false;
+
+            try
+            {
+                if (_peopleProp.GetValue(inst) is not IEnumerable people)
+                    return false;
+
+                foreach (var person in people)
+                {
+                    if (person == null)
+                        continue;
+
+                    EnsurePersonFieldsCached(person.GetType());
+                    var atReg = _personAtField?.GetValue(person) as BuildingRegistration;
+                    if (atReg == null || !atReg.HasValidAddress || atReg.Address == null)
+                        continue;
+
+                    if (atReg.Address.streetNumber != streetNumber ||
+                        !string.Equals(atReg.Address.streetName, streetName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var gameEmp = _personGameField?.GetValue(person) as EmployeeInstance;
+                    if (gameEmp == null)
+                        return true;
+                }
+            }
+            catch { }
+
+            return false;
+        }
+
+        /// <summary>
         /// Reads all RLO professionals assigned to the given farm address (both in-game EmployeeInstances
         /// and RLO payroll-only professionals).
         /// </summary>
@@ -123,23 +196,34 @@ namespace AgricultureExpansion.Integration
                 if (_peopleProp.GetValue(inst) is not IEnumerable people)
                     return result;
 
+                bool parsedTarget = GameFarmWorldAdapter.TryParseAddressKey(addressKey, out int targetNum, out string targetStreet);
+
                 foreach (var person in people)
                 {
                     if (person == null)
                         continue;
 
-                    var pType = person.GetType();
-                    var atReg = pType.GetField("At")?.GetValue(person) as BuildingRegistration;
-                    if (atReg == null || !atReg.HasValidAddress)
+                    EnsurePersonFieldsCached(person.GetType());
+                    var atReg = _personAtField?.GetValue(person) as BuildingRegistration;
+                    if (atReg == null || !atReg.HasValidAddress || atReg.Address == null)
                         continue;
 
-                    string personAddr = $"{atReg.Address.streetNumber} {atReg.Address.streetName}".Trim();
-                    if (!string.Equals(personAddr, addressKey, StringComparison.OrdinalIgnoreCase))
-                        continue;
+                    if (parsedTarget)
+                    {
+                        if (atReg.Address.streetNumber != targetNum ||
+                            !string.Equals(atReg.Address.streetName, targetStreet, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                    }
+                    else
+                    {
+                        string personAddr = $"{atReg.Address.streetNumber} {atReg.Address.streetName}".Trim();
+                        if (!string.Equals(personAddr, addressKey, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                    }
 
-                    var gameEmp = pType.GetField("Game")?.GetValue(person) as EmployeeInstance;
-                    var profile = pType.GetField("File")?.GetValue(person);
-                    string name = pType.GetField("Name")?.GetValue(person) as string ?? string.Empty;
+                    var gameEmp = _personGameField?.GetValue(person) as EmployeeInstance;
+                    var profile = _personFileField?.GetValue(person);
+                    string name = _personNameField?.GetValue(person) as string ?? string.Empty;
 
                     int roleId = -1;
                     string profileId = string.Empty;
@@ -147,14 +231,14 @@ namespace AgricultureExpansion.Integration
 
                     if (profile != null)
                     {
-                        var prType = profile.GetType();
-                        if (prType.GetField("Role")?.GetValue(profile) is int r)
+                        EnsureProfileFieldsCached(profile.GetType());
+                        if (_profileRoleField?.GetValue(profile) is int r)
                             roleId = r;
-                        if (prType.GetField("Id")?.GetValue(profile) is string pid)
+                        if (_profileIdField?.GetValue(profile) is string pid)
                             profileId = pid;
-                        if (string.IsNullOrWhiteSpace(name) && prType.GetField("Name")?.GetValue(profile) is string pname)
+                        if (string.IsNullOrWhiteSpace(name) && _profileNameField?.GetValue(profile) is string pname)
                             name = pname;
-                        if (prType.GetField("Wage")?.GetValue(profile) is int cents && cents > 0)
+                        if (_profileWageField?.GetValue(profile) is int cents && cents > 0)
                             wage = cents / 100f;
                     }
 

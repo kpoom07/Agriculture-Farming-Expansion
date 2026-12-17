@@ -33,6 +33,8 @@ namespace AgricultureExpansion.UI
         private string? _lastAddressKey;
         private string? _lastSignature;
         private int _lastItemCount;
+        private readonly Dictionary<string, int> _rawCountsBuffer = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<(string ItemId, Item Item, string DisplayName, int StockCount)> _resultsBuffer = new(32);
 
         public static BizManFarmInventoryBridge Create()
         {
@@ -49,7 +51,9 @@ namespace AgricultureExpansion.UI
                     if (Time.unscaledTime < _nextLookupTime)
                         return;
 
-                    _nextLookupTime = Time.unscaledTime + 0.5f;
+                    // Back off to 4.0s when panel hasn't been instantiated yet to avoid frequent
+                    // full-scene FindObjectOfType(includeInactive: true) scans.
+                    _nextLookupTime = Time.unscaledTime + 4.0f;
                     _panel = FindObjectOfType<BizManInventoryPricing>(includeInactive: true);
                     if (_panel == null)
                         return;
@@ -107,9 +111,10 @@ namespace AgricultureExpansion.UI
             _lastItemCount = 0;
         }
 
-        private static List<(string ItemId, Item Item, string DisplayName, int StockCount)> CollectFarmStockEntries(BuildingRegistration reg)
+        private List<(string ItemId, Item Item, string DisplayName, int StockCount)> CollectFarmStockEntries(BuildingRegistration reg)
         {
-            var rawCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            _rawCountsBuffer.Clear();
+            var rawCounts = _rawCountsBuffer;
 
             if (reg.itemInstances != null)
             {
@@ -154,7 +159,8 @@ namespace AgricultureExpansion.UI
                 }
             }
 
-            var results = new List<(string ItemId, Item Item, string DisplayName, int StockCount)>(rawCounts.Count);
+            _resultsBuffer.Clear();
+            var results = _resultsBuffer;
             foreach (var kv in rawCounts)
             {
                 string itemId = kv.Key;

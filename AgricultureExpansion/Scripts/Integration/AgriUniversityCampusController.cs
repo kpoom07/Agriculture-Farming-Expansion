@@ -77,11 +77,16 @@ namespace AgricultureExpansion.Integration
             _roomComputers.Clear();
             try
             {
-                var items = UnityEngine.Object.FindObjectsOfType<ItemController>();
+                IReadOnlyList<ItemController>? items = BuildingManager.Instance != null &&
+                                                       BuildingManager.Instance.allItemControllers != null &&
+                                                       BuildingManager.Instance.allItemControllers.Count > 0
+                    ? BuildingManager.Instance.allItemControllers
+                    : UnityEngine.Object.FindObjectsOfType<ItemController>();
                 if (items == null) return;
 
-                foreach (var it in items)
+                for (int i = 0; i < items.Count; i++)
                 {
+                    var it = items[i];
                     if (it == null || string.IsNullOrEmpty(it.itemName)) continue;
                     bool isComp = it.itemName.IndexOf("computer", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                   it.itemName.IndexOf("laptop", StringComparison.OrdinalIgnoreCase) >= 0;

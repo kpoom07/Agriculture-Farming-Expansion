@@ -1243,6 +1243,169 @@ namespace AgricultureExpansion.Tests
                 Assert(FarmSimulationCoordinator.ComputeOperatorAverageSkill(new List<FarmEmployeeSnapshot>()) < 0f, "No staff -> -1");
             });
 
+            RunTest("22. Storage Tab Per-Item Dispatch Routing (Keep / Warehouse / Importer) & Per-Trip Unit Caps", () =>
+            {
+                var world = new MockWorldAdapter();
+                var econ = new MockEconomyAdapter { Money = 1000f };
+                var dispatch = new FarmWarehouseDispatchService(config);
+
+                string farmAddr = "500|orchard_rd";
+                string whAddr = "900|central_wh";
+                world.DestinationWarehouses.Add(new WarehouseDestinationSnapshot
+                {
+                    AddressKey = whAddr,
+                    BusinessName = "Meridian Warehouse",
+                    StorageShelfCount = 20
+                });
+                world.VehiclesByAddr[farmAddr] = new List<FarmVehicleSnapshot>
+                {
+                    new()
+                    {
+                        VehicleId = "truck_1",
+                        MaxCargoBoxes = 20,
+                        AssignedDriverId = "drv_1",
+                        AssignedDriverName = "Alex",
+                        IsDriverWorkingNow = true
+                    }
+                };
+
+                world.AddStock(farmAddr, "ba:itemname_cheese", 100);
+                world.AddStock(farmAddr, "ba:itemname_tomato", 80);
+                world.AddStock(farmAddr, "ba:itemname_lettuce", 60);
+
+                var farm = new FarmFacilityData
+                {
+                    FarmId = "farm_storage_test",
+                    AddressKey = farmAddr,
+                    BusinessName = "Premier Orchard",
+                    DestinationWarehouseAddressKey = whAddr,
+                    AutoDispatchToWarehouse = true
+                };
+
+                FarmWarehouseDispatchService.SetItemRule(farm, "ba:itemname_cheese", ItemDispatchAction.SendToWarehouse, 30);
+                FarmWarehouseDispatchService.SetItemRule(farm, "ba:itemname_tomato", ItemDispatchAction.SellToImporter, 25);
+                FarmWarehouseDispatchService.SetItemRule(farm, "ba:itemname_lettuce", ItemDispatchAction.KeepInFarm, 0);
+
+                dispatch.SyncLogisticsSnapshot(farm, world, requireStaff: true);
+                var res = dispatch.ProcessHourlyDispatch(farm, world, requireStaff: true, econ, currentDay: 3);
+
+                Assert(world.GetPhysicalItemStock(whAddr, "ba:itemname_cheese") == 30,
+                    $"Expected 30 cheese in warehouse, got {world.GetPhysicalItemStock(whAddr, "ba:itemname_cheese")}");
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese") == 70,
+                    $"Expected 70 cheese remaining in farm, got {world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese")}");
+
+                Assert(world.GetPhysicalItemStock(whAddr, "ba:itemname_tomato") == 0,
+                    "Tomatoes routed to Importer must not enter warehouse");
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_tomato") == 55,
+                    $"Expected 55 tomatoes remaining in farm (80 - 25), got {world.GetPhysicalItemStock(farmAddr, "ba:itemname_tomato")}");
+                Assert(Math.Abs(res.TotalRevenueEarned - (25 * 8f)) < 0.01f,
+                    $"Expected $200 importer revenue, got ${res.TotalRevenueEarned}");
+                Assert(Math.Abs(econ.Money - 1200f) < 0.01f,
+                    $"Expected player money $1200, got ${econ.Money}");
+
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_lettuce") == 60,
+                    $"Lettuce set to KeepInFarm must remain 60, got {world.GetPhysicalItemStock(farmAddr, "ba:itemname_lettuce")}");
+                Assert(res.TotalUnitsDispatched == 55,
+                    $"Expected 55 total units dispatched (30 + 25), got {res.TotalUnitsDispatched}");
+
+                // Importer-only dispatch works even when no destination warehouse is selected
+                farm.DestinationWarehouseAddressKey = string.Empty;
+                farm.DestinationWarehouseName = string.Empty;
+                dispatch.SyncLogisticsSnapshot(farm, world, requireStaff: true);
+                var res2 = dispatch.ProcessHourlyDispatch(farm, world, requireStaff: true, econ, currentDay: 3);
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_tomato") == 30,
+                    $"Expected 30 tomatoes left after second importer round (55 - 25), got {world.GetPhysicalItemStock(farmAddr, "ba:itemname_tomato")}");
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese") == 70,
+                    "Cheese (SendToWarehouse) must remain untouched when no warehouse is selected");
+                Assert(res2.TotalUnitsDispatched == 25,
+                    $"Expected 25 units dispatched in importer-only round, got {res2.TotalUnitsDispatched}");
+
+                // Save/Load roundtrip preserves ItemDispatchRules (including KeepInFarmLimit)
+                FarmWarehouseDispatchService.SetItemRule(farm, "ba:itemname_tomato", ItemDispatchAction.SellToImporter, 25, keepInFarmLimit: 10);
+                var save = new FarmSaveData();
+                save.Farms.Add(farm);
+                var loaded = FarmSaveManager.DeserializeAndMigrate(FarmSaveManager.Serialize(save));
+                var loadedRule = FarmWarehouseDispatchService.GetItemRule(loaded.Farms[0], "ba:itemname_tomato");
+                Assert(loadedRule != null && loadedRule.Action == ItemDispatchAction.SellToImporter && loadedRule.MaxUnitsPerTrip == 25 && loadedRule.KeepInFarmLimit == 10,
+                    "Save/Load roundtrip must preserve per-item dispatch rule, MaxUnitsPerTrip & KeepInFarmLimit");
+            });
+
+            RunTest("23. Keep-In-Farm Limit sells/dispatches only excess above threshold", () =>
+            {
+                var dispatch = new FarmWarehouseDispatchService(config);
+                var world = new MockWorldAdapter();
+                var econ = new MockEconomyAdapter { Money = 500f };
+
+                string farmAddr = "farm_keep_limit_01";
+                string whAddr = "wh_keep_limit_01";
+                world.DestinationWarehouses.Add(new WarehouseDestinationSnapshot
+                {
+                    AddressKey = whAddr,
+                    BusinessName = "Overflow WH",
+                    StorageShelfCount = 100
+                });
+                world.VehiclesByAddr[farmAddr] = new List<FarmVehicleSnapshot>
+                {
+                    new()
+                    {
+                        VehicleId = "veh_keep_1",
+                        MaxCargoBoxes = 50,
+                        AssignedDriverId = "drv_keep_1",
+                        AssignedDriverName = "Sam",
+                        IsDriverWorkingNow = true
+                    }
+                };
+
+                // 1200 milk: keep at most 500 in farm, sell excess (700) to Importer
+                world.AddStock(farmAddr, "agrifarm:itemname_milk", 1200);
+                // 450 manure: keep at most 500 in farm -> below limit, must sell 0
+                world.AddStock(farmAddr, "agrifarm:itemname_manure", 450);
+                // 300 cheese: keep at most 100 in farm, send excess to warehouse with max 80/trip
+                world.AddStock(farmAddr, "ba:itemname_cheese", 300);
+
+                var farm = new FarmFacilityData
+                {
+                    FarmId = "farm_keep_test",
+                    AddressKey = farmAddr,
+                    BusinessName = "Dairy Reserve Farm",
+                    DestinationWarehouseAddressKey = whAddr,
+                    AutoDispatchToWarehouse = true
+                };
+
+                FarmWarehouseDispatchService.SetItemRule(farm, "agrifarm:itemname_milk", ItemDispatchAction.SellToImporter, 0, keepInFarmLimit: 500);
+                FarmWarehouseDispatchService.SetItemRule(farm, "agrifarm:itemname_manure", ItemDispatchAction.SellToImporter, 0, keepInFarmLimit: 500);
+                FarmWarehouseDispatchService.SetItemRule(farm, "ba:itemname_cheese", ItemDispatchAction.SendToWarehouse, 80, keepInFarmLimit: 100);
+
+                dispatch.SyncLogisticsSnapshot(farm, world, requireStaff: true);
+                var res1 = dispatch.ProcessHourlyDispatch(farm, world, requireStaff: true, econ, currentDay: 4);
+
+                Assert(world.GetPhysicalItemStock(farmAddr, "agrifarm:itemname_milk") == 500,
+                    $"Expected 500 milk kept in farm, got {world.GetPhysicalItemStock(farmAddr, "agrifarm:itemname_milk")}");
+                Assert(world.GetPhysicalItemStock(farmAddr, "agrifarm:itemname_manure") == 450,
+                    $"Expected 450 manure untouched (below 500 limit), got {world.GetPhysicalItemStock(farmAddr, "agrifarm:itemname_manure")}");
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese") == 220,
+                    $"Expected 220 cheese left in farm (300 - 80/trip cap), got {world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese")}");
+                Assert(world.GetPhysicalItemStock(whAddr, "ba:itemname_cheese") == 80,
+                    $"Expected 80 cheese in warehouse, got {world.GetPhysicalItemStock(whAddr, "ba:itemname_cheese")}");
+                Assert(res1.TotalRevenueEarned > 0f,
+                    $"Expected positive importer revenue from 700 excess milk, got ${res1.TotalRevenueEarned}");
+
+                // Second round: milk is at 500 (no excess -> 0 sold), cheese drops 220 -> 140 -> third round 140 -> 100 (capped at keep limit)
+                var res2 = dispatch.ProcessHourlyDispatch(farm, world, requireStaff: true, econ, currentDay: 4);
+                Assert(world.GetPhysicalItemStock(farmAddr, "agrifarm:itemname_milk") == 500,
+                    "Milk at 500 must not be sold further");
+                Assert(res2.TotalRevenueEarned == 0f,
+                    $"Expected $0 importer revenue when stock <= keep limit, got ${res2.TotalRevenueEarned}");
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese") == 140,
+                    $"Expected 140 cheese left after round 2, got {world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese")}");
+
+                var res3 = dispatch.ProcessHourlyDispatch(farm, world, requireStaff: true, econ, currentDay: 4);
+                Assert(world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese") == 100,
+                    $"Expected 100 cheese kept in farm after round 3 (only 40 excess sent), got {world.GetPhysicalItemStock(farmAddr, "ba:itemname_cheese")}");
+                Assert(world.GetPhysicalItemStock(whAddr, "ba:itemname_cheese") == 200,
+                    $"Expected 200 total cheese sent to warehouse, got {world.GetPhysicalItemStock(whAddr, "ba:itemname_cheese")}");
+            });
+
             Console.WriteLine($"\n=== Test Summary: {_passed} passed, {_failed} failed ===");
             return _failed == 0 ? 0 : 1;
         }

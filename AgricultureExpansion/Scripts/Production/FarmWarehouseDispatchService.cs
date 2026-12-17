@@ -112,6 +112,69 @@ namespace AgricultureExpansion.Production
             return ordered;
         }
 
+        public bool IsDefaultDispatchableOutput(string itemId)
+            => _dispatchableOutputIds.Any(id => string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase));
+
+        public static FarmItemDispatchRule? GetItemRule(FarmFacilityData farm, string itemId)
+        {
+            if (farm.ItemDispatchRules == null || string.IsNullOrWhiteSpace(itemId))
+                return null;
+            return farm.ItemDispatchRules.FirstOrDefault(r =>
+                string.Equals(r.ItemId, itemId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static FarmItemDispatchRule SetItemRule(FarmFacilityData farm, string itemId, ItemDispatchAction action, int maxUnitsPerTrip, int keepInFarmLimit = 0)
+        {
+            farm.ItemDispatchRules ??= new List<FarmItemDispatchRule>();
+            int clampedMax = Math.Max(0, maxUnitsPerTrip);
+            int clampedKeep = Math.Max(0, keepInFarmLimit);
+            var existing = GetItemRule(farm, itemId);
+            if (existing != null)
+            {
+                existing.Action = action;
+                existing.MaxUnitsPerTrip = clampedMax;
+                existing.KeepInFarmLimit = clampedKeep;
+                return existing;
+            }
+
+            var created = new FarmItemDispatchRule
+            {
+                ItemId = itemId,
+                Action = action,
+                MaxUnitsPerTrip = clampedMax,
+                KeepInFarmLimit = clampedKeep
+            };
+            farm.ItemDispatchRules.Add(created);
+            return created;
+        }
+
+        public ItemDispatchAction ResolveEffectiveAction(FarmFacilityData farm, string itemId, Dictionary<string, int>? localReserves = null)
+        {
+            var rule = GetItemRule(farm, itemId);
+            if (rule != null && rule.Action != ItemDispatchAction.Default)
+                return rule.Action;
+
+            if (!IsDefaultDispatchableOutput(itemId))
+                return ItemDispatchAction.KeepInFarm;
+
+            if (farm.DispatchMode == FarmDispatchMode.ProcessedOnly && !_processedOutputIds.Contains(itemId))
+                return ItemDispatchAction.KeepInFarm;
+
+            if (farm.DispatchMode == FarmDispatchMode.KeepProcessingInputs)
+            {
+                var reserves = localReserves ?? BuildLocalProcessingReserveMap(farm);
+                if (reserves.ContainsKey(itemId))
+                    return ItemDispatchAction.KeepInFarm;
+            }
+
+            if (string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey))
+                return ItemDispatchAction.KeepInFarm;
+
+            return IsImporterExportDestination(farm.DestinationWarehouseAddressKey)
+                ? ItemDispatchAction.SellToImporter
+                : ItemDispatchAction.SendToWarehouse;
+        }
+
         public static bool IsDriverCapableSkill(string? skillName)
         {
             if (string.IsNullOrWhiteSpace(skillName))
@@ -251,7 +314,8 @@ namespace AgricultureExpansion.Production
 
         /// <summary>
         /// Executes one hourly delivery dispatch from <paramref name="farm"/> to its selected
-        /// Destination Warehouse or Import/Export wholesale buyer using active farm delivery vehicles and on-shift drivers.
+        /// Destination Warehouse and/or Import/Export wholesale buyer using active farm delivery vehicles and on-shift drivers.
+        /// Supports per-item routing (KeepInFarm / SendToWarehouse / SellToImporter) and per-trip unit caps.
         /// </summary>
         public FarmDispatchResult ProcessHourlyDispatch(
             FarmFacilityData farm,
@@ -262,29 +326,41 @@ namespace AgricultureExpansion.Production
         {
             var result = new FarmDispatchResult();
 
-            if (!farm.AutoDispatchToWarehouse || string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey))
+            if (!farm.AutoDispatchToWarehouse)
                 return result;
 
-            bool isImporterExport = IsImporterExportDestination(farm.DestinationWarehouseAddressKey);
+            farm.ItemDispatchRules ??= new List<FarmItemDispatchRule>();
+            bool hasExplicitImporterRule = farm.ItemDispatchRules.Any(r => r.Action == ItemDispatchAction.SellToImporter);
+            bool hasExplicitWarehouseRule = farm.ItemDispatchRules.Any(r => r.Action == ItemDispatchAction.SendToWarehouse);
+
+            if (string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey) && !hasExplicitImporterRule)
+                return result;
+
+            bool defaultIsImporterExport = IsImporterExportDestination(farm.DestinationWarehouseAddressKey);
             WarehouseDestinationSnapshot? dest = null;
 
-            if (isImporterExport)
+            if (defaultIsImporterExport)
             {
                 farm.DestinationWarehouseName = ImporterExportDisplayName;
             }
-            else
+            else if (!string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey))
             {
-                if (string.Equals(farm.AddressKey, farm.DestinationWarehouseAddressKey, StringComparison.OrdinalIgnoreCase))
-                    return result;
-
-                var warehouses = world.GetPlayerDestinationWarehouses();
-                dest = warehouses.FirstOrDefault(w =>
-                    string.Equals(w.AddressKey, farm.DestinationWarehouseAddressKey, StringComparison.OrdinalIgnoreCase));
-                if (dest == null || dest.IsTemporarilyClosed)
-                    return result;
-
-                farm.DestinationWarehouseName = dest.BusinessName;
+                if (!string.Equals(farm.AddressKey, farm.DestinationWarehouseAddressKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    var warehouses = world.GetPlayerDestinationWarehouses();
+                    var candidate = warehouses.FirstOrDefault(w =>
+                        string.Equals(w.AddressKey, farm.DestinationWarehouseAddressKey, StringComparison.OrdinalIgnoreCase));
+                    if (candidate != null && !candidate.IsTemporarilyClosed)
+                    {
+                        dest = candidate;
+                        farm.DestinationWarehouseName = dest.BusinessName;
+                    }
+                }
             }
+
+            // If we have neither a valid warehouse destination nor any importer route (default or per-item), nothing can be dispatched
+            if (dest == null && !defaultIsImporterExport && !hasExplicitImporterRule)
+                return result;
 
             if (farm.AssignedVehicleCount <= 0)
             {
@@ -309,26 +385,51 @@ namespace AgricultureExpansion.Production
             var localReserves = BuildLocalProcessingReserveMap(farm);
             var dispatchedParts = new List<string>();
             float totalExportRevenue = 0f;
+            int warehouseUnitsMoved = 0;
+            int importerUnitsMoved = 0;
 
-            foreach (var itemId in _dispatchableOutputIds)
+            // Build ordered candidate list: standard dispatchable outputs + any extra items explicitly routed by user
+            var candidateItemIds = new List<string>(_dispatchableOutputIds);
+            var seenCandidates = new HashSet<string>(_dispatchableOutputIds, StringComparer.OrdinalIgnoreCase);
+            foreach (var r in farm.ItemDispatchRules)
+            {
+                if (!string.IsNullOrWhiteSpace(r.ItemId) &&
+                    (r.Action == ItemDispatchAction.SendToWarehouse || r.Action == ItemDispatchAction.SellToImporter) &&
+                    seenCandidates.Add(r.ItemId))
+                {
+                    candidateItemIds.Add(r.ItemId);
+                }
+            }
+
+            foreach (var itemId in candidateItemIds)
             {
                 if (remainingBoxes <= 0)
                     break;
 
-                if (farm.DispatchMode == FarmDispatchMode.ProcessedOnly && !_processedOutputIds.Contains(itemId))
+                var rule = GetItemRule(farm, itemId);
+                bool hasExplicitRule = rule != null && rule.Action != ItemDispatchAction.Default;
+                ItemDispatchAction effectiveAction = ResolveEffectiveAction(farm, itemId, localReserves);
+
+                if (effectiveAction == ItemDispatchAction.KeepInFarm)
                     continue;
 
-                if (farm.DispatchMode == FarmDispatchMode.KeepProcessingInputs && localReserves.ContainsKey(itemId))
+                bool itemToImporter = effectiveAction == ItemDispatchAction.SellToImporter;
+                if (!itemToImporter && dest == null)
                     continue;
 
                 int stock = world.GetPhysicalItemStock(farm.AddressKey, itemId);
                 if (stock <= 0)
                     continue;
 
-                int reserve = localReserves.TryGetValue(itemId, out var rQty) ? rQty : 0;
+                int reserve = (rule != null && rule.KeepInFarmLimit > 0)
+                    ? rule.KeepInFarmLimit
+                    : (hasExplicitRule ? 0 : (localReserves.TryGetValue(itemId, out var rQty) ? rQty : 0));
                 int sendable = stock - reserve;
                 if (sendable <= 0)
                     continue;
+
+                if (rule != null && rule.MaxUnitsPerTrip > 0)
+                    sendable = Math.Min(sendable, rule.MaxUnitsPerTrip);
 
                 int boxSize = Math.Max(1, world.GetItemBoxSize(itemId));
                 int maxUnitsByCargo = remainingBoxes * boxSize;
@@ -339,13 +440,14 @@ namespace AgricultureExpansion.Production
                 float wholesalePrice = world.GetItemWholesalePrice(itemId);
                 int moved;
 
-                if (isImporterExport)
+                if (itemToImporter)
                 {
                     moved = world.TryConsumePhysicalItemStock(farm.AddressKey, itemId, unitsToTry);
                     if (moved <= 0)
                         continue;
 
                     totalExportRevenue += moved * wholesalePrice;
+                    importerUnitsMoved += moved;
                 }
                 else
                 {
@@ -370,6 +472,7 @@ namespace AgricultureExpansion.Production
                         continue;
 
                     moved = deposited;
+                    warehouseUnitsMoved += moved;
                 }
 
                 int boxesUsed = Math.Max(1, (int)Math.Ceiling((double)moved / boxSize));
@@ -383,7 +486,7 @@ namespace AgricultureExpansion.Production
                     dispatchedParts.Add($"{moved}x {itemId}");
             }
 
-            if (isImporterExport && totalExportRevenue > 0f)
+            if (totalExportRevenue > 0f)
             {
                 economy?.TryEarnMoney(totalExportRevenue, "agrifarm_export_sales", currentDay, showNotification: false);
                 result.TotalRevenueEarned = totalExportRevenue;
@@ -392,14 +495,28 @@ namespace AgricultureExpansion.Production
 
             if (result.TotalUnitsDispatched > 0)
             {
-                result.Summary = isImporterExport
-                    ? $"ขาย Import/Export {result.TotalUnitsDispatched} ชิ้น ({result.BoxesUsed} กล่อง) +${totalExportRevenue:N0}"
-                    : $"Sent {result.TotalUnitsDispatched} units ({result.BoxesUsed} boxes) -> {dest!.BusinessName}";
+                if (warehouseUnitsMoved > 0 && importerUnitsMoved > 0 && dest != null)
+                {
+                    result.Summary = $"ส่งโกดัง {warehouseUnitsMoved} ชิ้น + ขาย Importer {importerUnitsMoved} ชิ้น ({result.BoxesUsed} กล่อง) +${totalExportRevenue:N0}";
+                }
+                else if (importerUnitsMoved > 0)
+                {
+                    result.Summary = $"ขาย Import/Export {importerUnitsMoved} ชิ้น ({result.BoxesUsed} กล่อง) +${totalExportRevenue:N0}";
+                }
+                else
+                {
+                    result.Summary = $"Sent {warehouseUnitsMoved} units ({result.BoxesUsed} boxes) -> {dest!.BusinessName}";
+                }
                 farm.LastDispatchSummary = result.Summary;
             }
             else if (result.DestinationWarehouseFull && dest != null)
             {
                 result.Summary = $"Destination full: {dest.BusinessName}";
+                farm.LastDispatchSummary = result.Summary;
+            }
+            else if (hasExplicitWarehouseRule && dest == null)
+            {
+                result.Summary = "ยังไม่ได้เลือกโกดังปลายทางสำหรับสินค้าที่ตั้งส่งโกดัง";
                 farm.LastDispatchSummary = result.Summary;
             }
 

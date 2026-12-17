@@ -24,8 +24,9 @@ namespace AgricultureExpansion.UI
         Livestock = 2,
         Processing = 3,
         Biosecurity = 4,
-        StaffAndStock = 5,
-        MarketAndRivals = 6
+        Staff = 5,
+        Storage = 6,
+        MarketAndRivals = 7
     }
 
     /// <summary>
@@ -39,7 +40,7 @@ namespace AgricultureExpansion.UI
 
         private static readonly string[] TabLabels =
         {
-            "ภาพรวม", "พืชและสวน", "ปศุสัตว์", "แปรรูป", "ชีวภาพ", "พนักงาน/คลัง", "ตลาด/คู่แข่ง"
+            "ภาพรวม", "พืชและสวน", "ปศุสัตว์", "แปรรูป", "ชีวภาพ", "พนักงาน", "คลัง", "ตลาด/คู่แข่ง"
         };
 
         private static readonly RloTableSpec OverviewSpec = new RloTableSpec("Farm", "Overview")
@@ -68,10 +69,13 @@ namespace AgricultureExpansion.UI
             .Empty("ยังไม่มีคอกสัตว์วางในฟาร์มนี้");
 
         private static readonly RloTableSpec ProcessingSpec = new RloTableSpec("Farm", "Processing")
-            .Column("เครื่องจักรแปรรูป", 440f, RloTableSort.Text)
-            .Column("สูตรผลิต", 340f, RloTableSort.Text)
-            .Column("สภาพ", 180f, RloTableSort.Number, right: true)
-            .Column("สถานะการผลิต", 520f, RloTableSort.Text, flexible: true)
+            .Column("สายการผลิต", 210f, RloTableSort.Custom)
+            .Column("เครื่องจักรแปรรูป", 400f, RloTableSort.Text)
+            .Column("สูตรผลิต", 320f, RloTableSort.Text)
+            .Column("สภาพ", 150f, RloTableSort.Number, right: true)
+            .Column("สถานะการผลิต", 480f, RloTableSort.Text, flexible: true)
+            .Filter("ทุกสายการผลิต")
+            .Order(0, true)
             .Empty("ยังไม่มีเครื่องจักรแปรรูปหรือถังหมักปุ๋ยวางในฟาร์มนี้");
 
         private static readonly RloTableSpec BiosecuritySpec = new RloTableSpec("Farm", "Biosecurity")
@@ -81,10 +85,21 @@ namespace AgricultureExpansion.UI
             .Column("การแก้ไข", 500f, RloTableSort.None, flexible: true)
             .Empty("ไม่พบปัญหาโรคพืช แมลงศัตรูพืช หรือโรคสัตว์ในขณะนี้");
 
-        private static readonly RloTableSpec StaffStockSpec = new RloTableSpec("Farm", "StaffAndStock")
-            .Column("รายการ (พนักงาน / คลังจริง)", 760f, RloTableSort.Text, flexible: true)
-            .Column("รายละเอียด / จำนวนคงเหลือ", 640f, RloTableSort.None, right: true)
+        private static readonly RloTableSpec StaffSpec = new RloTableSpec("Farm", "Staff")
+            .Column("รายการ (รถขนส่ง / โกดังปลายทาง / พนักงาน)", 760f, RloTableSort.Text, flexible: true)
+            .Column("รายละเอียด", 640f, RloTableSort.None, right: true)
             .Empty("ยังไม่มีธุรกิจฟาร์ม");
+
+        private static readonly RloTableSpec StorageSpec = new RloTableSpec("Farm", "Storage")
+            .Column("รายการสินค้าในคลัง", 400f, RloTableSort.Text, flexible: true)
+            .Column("หมวดหมู่", 160f, RloTableSort.Text)
+            .Column("ในคลัง", 170f, RloTableSort.Number, right: true)
+            .Column("การส่งออก", 290f, RloTableSort.Text)
+            .Column("เก็บไม่เกิน", 190f, RloTableSort.Number, right: true)
+            .Column("จำนวน/รอบ", 190f, RloTableSort.Number, right: true)
+            .Filter("ทุกหมวดหมู่", new[] { "แปรรูป", "ผลผลิต", "วัตถุดิบ", "เมล็ดพันธุ์" })
+            .Order(2, false)
+            .Empty("ยังไม่มีรายการสินค้าในคลังของฟาร์มนี้");
 
         private static readonly RloTableSpec MarketSpec = new RloTableSpec("Farm", "Market")
             .Column("บริษัทคู่แข่ง [Simulated]", 580f, RloTableSort.Text, flexible: true)
@@ -105,6 +120,7 @@ namespace AgricultureExpansion.UI
         private FarmDashboardTab _activeTab = FarmDashboardTab.Overview;
         private int _selectedFarmIndex;
         private string? _selectedStationId;
+        private string? _selectedStockItemId;
         private string _statusMessage = string.Empty;
         private bool _statusIsError;
         private float _nextInstallCheck;
@@ -177,6 +193,7 @@ namespace AgricultureExpansion.UI
             _table.SelectionLost = () =>
             {
                 _selectedStationId = null;
+                _selectedStockItemId = null;
                 RefreshView();
             };
             _table.onRowSelected.AddListener(row => RloUiClone.Safe(() => OnRowClicked(row)));
@@ -189,6 +206,7 @@ namespace AgricultureExpansion.UI
                 {
                     _activeTab = (FarmDashboardTab)tabIdx;
                     _selectedStationId = null;
+                    _selectedStockItemId = null;
                     _statusMessage = string.Empty;
                     RefreshView();
                 });
@@ -226,6 +244,7 @@ namespace AgricultureExpansion.UI
         {
             _activeTab = tab;
             _selectedStationId = null;
+            _selectedStockItemId = null;
             _statusMessage = string.Empty;
             _phoneApp?.Open();
             RefreshView();
@@ -249,11 +268,19 @@ namespace AgricultureExpansion.UI
             {
                 _selectedFarmIndex = row.Index;
                 _selectedStationId = null;
+                _selectedStockItemId = null;
                 RefreshView();
             }
             else if (row.Id.StartsWith("st:", StringComparison.Ordinal))
             {
                 _selectedStationId = row.Id.Substring(3);
+                _selectedStockItemId = null;
+                RefreshView();
+            }
+            else if (row.Id.StartsWith("inv:", StringComparison.Ordinal))
+            {
+                _selectedStockItemId = row.Id.Substring(4);
+                _selectedStationId = null;
                 RefreshView();
             }
             else if (row.Id.StartsWith("wh:", StringComparison.Ordinal))
@@ -376,9 +403,13 @@ namespace AgricultureExpansion.UI
                         spec = BiosecuritySpec;
                         BuildBiosecurityRows(selectedFarm, ref selectedRowId);
                         break;
-                    case FarmDashboardTab.StaffAndStock:
-                        spec = StaffStockSpec;
-                        BuildStaffAndStockRows(selectedFarm);
+                    case FarmDashboardTab.Staff:
+                        spec = StaffSpec;
+                        BuildStaffRows(selectedFarm);
+                        break;
+                    case FarmDashboardTab.Storage:
+                        spec = StorageSpec;
+                        BuildStorageRows(selectedFarm, ref selectedRowId);
                         break;
                     case FarmDashboardTab.MarketAndRivals:
                         spec = MarketSpec;
@@ -402,6 +433,12 @@ namespace AgricultureExpansion.UI
 
         private void WriteLeftCard(RloInfoBox box, FarmSaveData save, FarmFacilityData? farm)
         {
+            if (farm != null && !string.IsNullOrEmpty(_selectedStockItemId))
+            {
+                WriteStockItemInspector(box, farm, _selectedStockItemId!);
+                return;
+            }
+
             if (farm != null && !string.IsNullOrEmpty(_selectedStationId))
             {
                 var st = farm.Stations.FirstOrDefault(s => s.InstanceId == _selectedStationId);
@@ -638,7 +675,193 @@ namespace AgricultureExpansion.UI
                 });
             }
 
-            box.GuideLink("คลิกที่แถวฟาร์มหรืออุปกรณ์เพื่อจัดการรายละเอียด [F9]");
+            box.GuideLink(_activeTab == FarmDashboardTab.Storage
+                ? "คลิกที่สินค้าทางขวาเพื่อตั้งค่าส่งโกดัง / ขาย Importer และจำนวนต่อรอบ [F9]"
+                : "คลิกที่แถวฟาร์มหรืออุปกรณ์เพื่อจัดการรายละเอียด [F9]");
+        }
+
+        private void WriteStockItemInspector(RloInfoBox box, FarmFacilityData farm, string itemId)
+        {
+            int qty = _coordinator!.World.GetPhysicalItemStock(farm.AddressKey, itemId);
+            int boxSize = Math.Max(1, _coordinator.World.GetItemBoxSize(itemId));
+            float wholesalePrice = _coordinator.World.GetItemWholesalePrice(itemId);
+            var rule = FarmWarehouseDispatchService.GetItemRule(farm, itemId);
+            ItemDispatchAction effectiveAction = _coordinator.Dispatch.ResolveEffectiveAction(farm, itemId);
+            int maxPerTrip = rule != null ? Math.Max(0, rule.MaxUnitsPerTrip) : 0;
+            int keepLimit = rule != null ? Math.Max(0, rule.KeepInFarmLimit) : 0;
+
+            box.Header(FormatItemName(itemId));
+            box.Chip(FormatItemDispatchAction(effectiveAction), ToneForItemDispatchAction(effectiveAction));
+            box.Subtitle($"คลังฟาร์ม: {farm.BusinessName}");
+
+            box.SectionWords("ข้อมูลในคลัง");
+            box.RowWords("จำนวนในคลังปัจจุบัน", $"{qty:N0} ชิ้น", qty > 0 ? RloCellTone.Green : RloCellTone.Plain);
+            box.RowWords("ขนาดบรรจุ", $"{boxSize} ชิ้น / กล่อง");
+            box.RowWords("ราคาขายส่ง Importer", $"${wholesalePrice:N2} / ชิ้น", RloCellTone.Green);
+            string whName = !string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey) &&
+                            !FarmWarehouseDispatchService.IsImporterExportDestination(farm.DestinationWarehouseAddressKey) &&
+                            !string.IsNullOrWhiteSpace(farm.DestinationWarehouseName)
+                ? farm.DestinationWarehouseName
+                : "ยังไม่ได้เลือก (ตั้งค่าในแท็บพนักงาน)";
+            box.RowWords("โกดังปลายทาง", whName,
+                !string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey) &&
+                !FarmWarehouseDispatchService.IsImporterExportDestination(farm.DestinationWarehouseAddressKey)
+                    ? RloCellTone.Green
+                    : RloCellTone.Yellow);
+            box.RowWords("ส่งอัตโนมัติของฟาร์ม", farm.AutoDispatchToWarehouse ? "เปิดอยู่" : "ปิดอยู่",
+                farm.AutoDispatchToWarehouse ? RloCellTone.Green : RloCellTone.Yellow);
+
+            box.SectionWords("ตั้งค่าการส่งออกรายสินค้า");
+            bool isCustom = rule != null && rule.Action != ItemDispatchAction.Default;
+            string routeLabel = isCustom
+                ? FormatItemDispatchAction(rule!.Action)
+                : $"ค่าเริ่มต้น ({FormatItemDispatchAction(effectiveAction)})";
+            box.RowWords("ปลายทางที่ตั้งไว้", routeLabel, ToneForItemDispatchAction(effectiveAction));
+            box.RowWords("เก็บไว้ในฟาร์มสูงสุด",
+                effectiveAction == ItemDispatchAction.KeepInFarm
+                    ? "เก็บทั้งหมด (ไม่ส่งออก)"
+                    : (keepLimit > 0
+                        ? $"ไม่เกิน {keepLimit:N0} ชิ้น (เกินนี้{FormatItemDispatchAction(effectiveAction)})"
+                        : "ไม่เก็บสำรอง (ส่งออกทั้งหมด)"),
+                keepLimit > 0 && effectiveAction != ItemDispatchAction.KeepInFarm ? RloCellTone.Green : RloCellTone.Plain);
+            box.RowWords("จำนวนส่งต่อรอบ",
+                effectiveAction == ItemDispatchAction.KeepInFarm
+                    ? "ไม่ส่งออก"
+                    : (maxPerTrip > 0 ? $"{maxPerTrip:N0} ชิ้น / รอบ" : "ส่งทั้งหมด (ตามความจุรถ)"),
+                maxPerTrip > 0 && effectiveAction != ItemDispatchAction.KeepInFarm ? RloCellTone.Green : RloCellTone.Plain);
+
+            box.NumberInput("เก็บไว้ไม่เกิน (ชิ้น)", keepLimit, "0 = ส่งหมด", newKeep =>
+            {
+                int clampedKeep = Math.Max(0, newKeep);
+                if (clampedKeep > 0 && effectiveAction == ItemDispatchAction.KeepInFarm)
+                {
+                    FarmWarehouseDispatchService.SetItemRule(farm, itemId, ItemDispatchAction.SellToImporter, maxPerTrip, clampedKeep);
+                    farm.AutoDispatchToWarehouse = true;
+                    _coordinator.Dispatch.SyncLogisticsSnapshot(farm, _coordinator.World, Plugin.AgriModSettings.RequireStaffForFarmWork);
+                    SetBanner($"ตั้งค่า {FormatItemName(itemId)}: เก็บไว้ในฟาร์มไม่เกิน {clampedKeep:N0} ชิ้น ที่เหลือส่งขาย Importer");
+                }
+                else
+                {
+                    ItemDispatchAction actionToSave = rule != null ? rule.Action : ItemDispatchAction.Default;
+                    FarmWarehouseDispatchService.SetItemRule(farm, itemId, actionToSave, maxPerTrip, clampedKeep);
+                    SetBanner(clampedKeep > 0
+                        ? $"ตั้งค่า {FormatItemName(itemId)}: เก็บไว้ในฟาร์มไม่เกิน {clampedKeep:N0} ชิ้น ที่เหลือ{FormatItemDispatchAction(effectiveAction)}"
+                        : $"ยกเลิกจำกัดการเก็บ {FormatItemName(itemId)} (ส่งออกทั้งหมดตามปลายทางที่ตั้งไว้)");
+                }
+                _saveManager!.SaveToCurrentGame();
+                RefreshView();
+            });
+            box.Note("พิมพ์จำนวนสูงสุดที่ต้องการเก็บไว้ในฟาร์มแล้วกด Enter — ส่วนที่เกินจะถูกส่งขาย/ส่งออกอัตโนมัติ (ใส่ 0 = ส่งออกทั้งหมด)");
+
+            box.NumberInput("จำนวนส่ง/รอบ (ชิ้น)", maxPerTrip, "0 = ทั้งหมด", newMax =>
+            {
+                ItemDispatchAction actionToSave = rule != null ? rule.Action : ItemDispatchAction.Default;
+                FarmWarehouseDispatchService.SetItemRule(farm, itemId, actionToSave, newMax, keepLimit);
+                SetBanner(newMax > 0
+                    ? $"ตั้งค่าส่ง {FormatItemName(itemId)} สูงสุด {newMax:N0} ชิ้น/รอบ"
+                    : $"ตั้งค่าส่ง {FormatItemName(itemId)} แบบส่งทั้งหมด (ตามความจุรถ)");
+                _saveManager!.SaveToCurrentGame();
+                RefreshView();
+            });
+            box.Note("พิมพ์จำนวนชิ้นต่อรอบแล้วกด Enter (ใส่ 0 = ส่งทั้งหมดที่มีในคลังตามความจุรถขนส่ง)");
+
+            // Footer Row 1: Route selection
+            Transform routeRow = box.ButtonRow();
+            RloInfoBox.Button(routeRow,
+                effectiveAction == ItemDispatchAction.KeepInFarm ? RloInfoBox.Negative : RloInfoBox.Additional,
+                "เก็บไว้ในฟาร์ม", () =>
+                {
+                    FarmWarehouseDispatchService.SetItemRule(farm, itemId, ItemDispatchAction.KeepInFarm, maxPerTrip, 0);
+                    SetBanner($"ตั้งค่า {FormatItemName(itemId)}: เก็บไว้ในฟาร์ม (ไม่ส่งออก)");
+                    _saveManager!.SaveToCurrentGame();
+                    RefreshView();
+                });
+
+            RloInfoBox.Button(routeRow,
+                effectiveAction == ItemDispatchAction.SendToWarehouse ? RloInfoBox.Positive : RloInfoBox.Additional,
+                "ส่งไปเก็บโกดัง", () =>
+                {
+                    if (string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey) ||
+                        FarmWarehouseDispatchService.IsImporterExportDestination(farm.DestinationWarehouseAddressKey))
+                    {
+                        var wh = _coordinator.World.GetPlayerDestinationWarehouses().FirstOrDefault();
+                        if (wh != null)
+                        {
+                            farm.DestinationWarehouseAddressKey = wh.AddressKey;
+                            farm.DestinationWarehouseName = wh.BusinessName;
+                        }
+                    }
+
+                    FarmWarehouseDispatchService.SetItemRule(farm, itemId, ItemDispatchAction.SendToWarehouse, maxPerTrip, keepLimit);
+                    farm.AutoDispatchToWarehouse = true;
+                    _coordinator.Dispatch.SyncLogisticsSnapshot(farm, _coordinator.World, Plugin.AgriModSettings.RequireStaffForFarmWork);
+
+                    bool hasRealWarehouse = !string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey) &&
+                                            !FarmWarehouseDispatchService.IsImporterExportDestination(farm.DestinationWarehouseAddressKey);
+                    SetBanner(hasRealWarehouse
+                        ? (keepLimit > 0
+                            ? $"ตั้งค่า {FormatItemName(itemId)}: เก็บไว้ไม่เกิน {keepLimit:N0} ชิ้น ที่เหลือส่งโกดัง {farm.DestinationWarehouseName}"
+                            : $"ตั้งค่า {FormatItemName(itemId)}: ส่งไปเก็บที่โกดัง {farm.DestinationWarehouseName}")
+                        : $"ตั้งค่า {FormatItemName(itemId)}: ส่งไปเก็บโกดัง (กรุณาเปิด/เลือกโกดังปลายทางในแท็บพนักงาน)", !hasRealWarehouse);
+                    _saveManager!.SaveToCurrentGame();
+                    RefreshView();
+                });
+
+            RloInfoBox.Button(routeRow,
+                effectiveAction == ItemDispatchAction.SellToImporter ? RloInfoBox.Positive : RloInfoBox.Additional,
+                "ขาย Importer", () =>
+                {
+                    FarmWarehouseDispatchService.SetItemRule(farm, itemId, ItemDispatchAction.SellToImporter, maxPerTrip, keepLimit);
+                    farm.AutoDispatchToWarehouse = true;
+                    _coordinator.Dispatch.SyncLogisticsSnapshot(farm, _coordinator.World, Plugin.AgriModSettings.RequireStaffForFarmWork);
+                    SetBanner(keepLimit > 0
+                        ? $"ตั้งค่า {FormatItemName(itemId)}: เก็บไว้ไม่เกิน {keepLimit:N0} ชิ้น ที่เหลือส่งขาย Importer"
+                        : $"ตั้งค่า {FormatItemName(itemId)}: ส่งไปขายที่ Import/Export (รับเงินราคาส่งทันที)");
+                    _saveManager!.SaveToCurrentGame();
+                    RefreshView();
+                });
+
+            // Footer Row 2: Quick per-trip box adjustments & Close
+            Transform qtyRow = box.ButtonRow();
+            RloInfoBox.Button(qtyRow, RloInfoBox.Additional, $"-1 กล่อง (-{boxSize})", () =>
+            {
+                int updated = Math.Max(0, maxPerTrip - boxSize);
+                ItemDispatchAction actionToSave = rule != null ? rule.Action : ItemDispatchAction.Default;
+                FarmWarehouseDispatchService.SetItemRule(farm, itemId, actionToSave, updated, keepLimit);
+                SetBanner(updated > 0
+                    ? $"ปรับจำนวนส่ง {FormatItemName(itemId)} เป็น {updated:N0} ชิ้น/รอบ"
+                    : $"ปรับ {FormatItemName(itemId)} เป็นส่งทั้งหมด (ไม่จำกัด)");
+                _saveManager!.SaveToCurrentGame();
+                RefreshView();
+            }, interactable: maxPerTrip > 0);
+
+            RloInfoBox.Button(qtyRow, RloInfoBox.Positive, $"+1 กล่อง (+{boxSize})", () =>
+            {
+                int updated = maxPerTrip + boxSize;
+                ItemDispatchAction actionToSave = rule != null ? rule.Action : ItemDispatchAction.Default;
+                FarmWarehouseDispatchService.SetItemRule(farm, itemId, actionToSave, updated, keepLimit);
+                SetBanner($"ปรับจำนวนส่ง {FormatItemName(itemId)} เป็น {updated:N0} ชิ้น/รอบ");
+                _saveManager!.SaveToCurrentGame();
+                RefreshView();
+            });
+
+            RloInfoBox.Button(qtyRow, RloInfoBox.Additional, "ส่งทั้งหมด (0)", () =>
+            {
+                ItemDispatchAction actionToSave = rule != null ? rule.Action : ItemDispatchAction.Default;
+                FarmWarehouseDispatchService.SetItemRule(farm, itemId, actionToSave, 0, keepLimit);
+                SetBanner($"ตั้งค่า {FormatItemName(itemId)} เป็นส่งทั้งหมดที่มีในคลังตามความจุรถ");
+                _saveManager!.SaveToCurrentGame();
+                RefreshView();
+            }, interactable: maxPerTrip > 0);
+
+            RloInfoBox.Button(qtyRow, RloInfoBox.Negative, "ปิด", () =>
+            {
+                _selectedStockItemId = null;
+                _table?.ClearSelection();
+                RefreshView();
+            });
+
+            box.GuideLink("ตั้งค่าการส่งออกรายสินค้าในคลัง [F9]");
         }
 
         private void WriteStationInspector(RloInfoBox box, FarmFacilityData farm, FarmStationState st)
@@ -679,6 +902,36 @@ namespace AgricultureExpansion.UI
                 float spdPct = (ProductionLineService.GetLineSpeedMultiplier(st) - 1f) * 100f;
                 box.RowWords("สายการผลิต", $"{st.LineId} (ขั้นที่ {st.LineStageIndex}/{st.LineTotalStages})", RloCellTone.Green);
                 box.RowWords("โบนัสสายพานต่อเนื่อง", $"+{spdPct:F0}% ความเร็ว", RloCellTone.Green);
+
+                var upstream = !string.IsNullOrEmpty(st.UpstreamStationId)
+                    ? farm.Stations.FirstOrDefault(s => string.Equals(s.InstanceId, st.UpstreamStationId, StringComparison.OrdinalIgnoreCase))
+                    : null;
+                var downstream = !string.IsNullOrEmpty(st.DownstreamStationId)
+                    ? farm.Stations.FirstOrDefault(s => string.Equals(s.InstanceId, st.DownstreamStationId, StringComparison.OrdinalIgnoreCase))
+                    : null;
+
+                box.RowWords("รับต่อจาก", upstream != null ? FormatEquipmentName(upstream.EquipmentId) : "ต้นสาย",
+                    upstream != null ? RloCellTone.Green : RloCellTone.Plain);
+                box.RowWords("ส่งต่อไปยัง", downstream != null
+                        ? FormatEquipmentName(downstream.EquipmentId)
+                        : (st.HasAdjacentOutputStorage ? "คลังสินค้า (ปลายสาย)" : "ปลายสาย"),
+                    downstream != null || st.HasAdjacentOutputStorage ? RloCellTone.Green : RloCellTone.Plain);
+
+                var chainNodes = farm.Stations
+                    .Where(s => string.Equals(s.LineId, st.LineId, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(s => s.LineStageIndex)
+                    .ToList();
+                if (chainNodes.Count >= 2)
+                {
+                    var chainParts = chainNodes.Select(n =>
+                    {
+                        string label = $"{n.LineStageIndex}. {FormatEquipmentName(n.EquipmentId)}";
+                        return string.Equals(n.InstanceId, st.InstanceId, StringComparison.OrdinalIgnoreCase)
+                            ? $"<b>[{label}]</b>"
+                            : label;
+                    });
+                    box.Note("ลำดับสาย: " + string.Join(" → ", chainParts));
+                }
             }
             else if (st.ConnectedPipeSupportCount > 0 || st.HasAdjacentOutputStorage)
             {
@@ -956,18 +1209,84 @@ namespace AgricultureExpansion.UI
             }
         }
 
+        private static int ParseLineNumber(string? lineId)
+        {
+            if (string.IsNullOrEmpty(lineId))
+                return int.MaxValue;
+            int start = 0;
+            while (start < lineId!.Length && !char.IsDigit(lineId[start]))
+                start++;
+            if (start < lineId.Length && int.TryParse(lineId.Substring(start), out int num))
+                return num;
+            return int.MaxValue - 1;
+        }
+
         private void BuildProcessingRows(FarmFacilityData? farm, ref string? selectedId)
         {
             if (farm == null) return;
-            foreach (var st in farm.Stations.Where(s => s.Kind == StationKind.ProcessingMachine))
+
+            var machines = farm.Stations
+                .Where(s => s.Kind == StationKind.ProcessingMachine)
+                .ToList();
+
+            var lineFilter = ProcessingSpec.Filters[0];
+            lineFilter.Names.Clear();
+            foreach (var lineId in machines
+                .Where(m => !string.IsNullOrEmpty(m.LineId))
+                .Select(m => m.LineId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(ParseLineNumber)
+                .ThenBy(id => id, StringComparer.OrdinalIgnoreCase))
+            {
+                lineFilter.Names.Add($"สาย {lineId}");
+            }
+            const string StandaloneFilterLabel = "อิสระ / ยังไม่ต่อ";
+            if (machines.Any(m => string.IsNullOrEmpty(m.LineId)))
+                lineFilter.Names.Add(StandaloneFilterLabel);
+
+            foreach (var st in machines)
             {
                 string id = "st:" + st.InstanceId;
                 if (_selectedStationId == st.InstanceId) selectedId = id;
                 var row = NewRow(id, pick: true);
-                row.Set(0, FormatEquipmentName(st.EquipmentId));
-                row.Set(1, string.IsNullOrEmpty(st.SelectedRecipeId) ? "-" : FormatRecipeName(st.SelectedRecipeId));
-                row.Set(2, $"{st.Condition:F0}%", st.Condition, st.Condition < 40f ? RloCellTone.Red : RloCellTone.Plain);
-                row.Set(3, FormatStatusNote(st.StatusNote));
+
+                bool hasLine = !string.IsNullOrEmpty(st.LineId);
+                bool missingConn = !string.IsNullOrEmpty(st.MissingConnectionsSummary);
+
+                string lineText;
+                double lineSortKey;
+                RloCellTone lineTone;
+                if (hasLine)
+                {
+                    lineText = $"{st.LineId} ({st.LineStageIndex}/{st.LineTotalStages})";
+                    lineSortKey = ParseLineNumber(st.LineId) * 1000.0 + st.LineStageIndex;
+                    lineTone = missingConn ? RloCellTone.Red : RloCellTone.Green;
+                }
+                else if (missingConn)
+                {
+                    lineText = "ยังไม่ต่อ";
+                    lineSortKey = 999_000_000.0;
+                    lineTone = RloCellTone.Red;
+                }
+                else
+                {
+                    lineText = "อิสระ";
+                    lineSortKey = 998_000_000.0;
+                    lineTone = RloCellTone.Plain;
+                }
+
+                string filterLabel = hasLine ? $"สาย {st.LineId}" : StandaloneFilterLabel;
+                row.Kind = lineFilter.Names.IndexOf(filterLabel);
+
+                string machineName = FormatEquipmentName(st.EquipmentId);
+                if (hasLine && st.LineStageIndex > 1)
+                    machineName = "→ " + machineName;
+
+                row.Set(0, lineText, lineSortKey, lineTone);
+                row.Set(1, machineName);
+                row.Set(2, string.IsNullOrEmpty(st.SelectedRecipeId) ? "-" : FormatRecipeName(st.SelectedRecipeId));
+                row.Set(3, $"{st.Condition:F0}%", st.Condition, st.Condition < 40f ? RloCellTone.Red : RloCellTone.Plain);
+                row.Set(4, FormatStatusNote(st.StatusNote));
             }
         }
 
@@ -986,7 +1305,7 @@ namespace AgricultureExpansion.UI
             }
         }
 
-        private void BuildStaffAndStockRows(FarmFacilityData? farm)
+        private void BuildStaffRows(FarmFacilityData? farm)
         {
             if (farm == null) return;
 
@@ -1033,28 +1352,108 @@ namespace AgricultureExpansion.UI
                 row.Set(1, $"ดูแลได้ {cap:F1} เครื่อง • ${e.HourlyWage:F0}/ชม. • {e.AssignedWeeklyHours} ชม./สัปดาห์ • {(e.IsWorkingNow ? "เข้ากะอยู่" : "นอกกะ")}",
                     e.IsWorkingNow ? RloCellTone.Green : RloCellTone.Plain);
             }
+        }
 
-            int stockIndex = 0;
+        private void BuildStorageRows(FarmFacilityData? farm, ref string? selectedId)
+        {
+            if (farm == null) return;
+
+            string? matchedSelectedId = selectedId;
             var seenItemIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            void AddStockItem(string categoryTag, string? itemId)
+            void AddStorageItem(int categoryKind, string categoryTag, string? itemId)
             {
                 if (string.IsNullOrWhiteSpace(itemId) || !seenItemIds.Add(itemId!))
                     return;
 
+                string id = "inv:" + itemId!;
+                if (string.Equals(_selectedStockItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    matchedSelectedId = id;
+
                 int qty = _coordinator!.World.GetPhysicalItemStock(farm.AddressKey, itemId!);
-                var row = NewRow("stk:" + stockIndex++, pick: false);
-                row.Set(0, $"[คลังจริง: {categoryTag}] {FormatItemName(itemId!)}");
-                row.Set(1, $"{qty} ชิ้น", qty > 0 ? RloCellTone.Green : RloCellTone.Plain);
+                var rule = FarmWarehouseDispatchService.GetItemRule(farm, itemId!);
+                ItemDispatchAction effectiveAction = _coordinator.Dispatch.ResolveEffectiveAction(farm, itemId!);
+                bool isCustom = rule != null && rule.Action != ItemDispatchAction.Default;
+                int maxPerTrip = rule != null ? Math.Max(0, rule.MaxUnitsPerTrip) : 0;
+                int keepLimit = rule != null ? Math.Max(0, rule.KeepInFarmLimit) : 0;
+
+                string routeText = FormatItemDispatchAction(effectiveAction);
+                if (!isCustom)
+                    routeText += " (ค่าเริ่มต้น)";
+
+                string keepLimitText;
+                double keepLimitSort;
+                RloCellTone keepLimitTone;
+                if (effectiveAction == ItemDispatchAction.KeepInFarm)
+                {
+                    keepLimitText = "-";
+                    keepLimitSort = 0;
+                    keepLimitTone = RloCellTone.Plain;
+                }
+                else if (keepLimit > 0)
+                {
+                    keepLimitText = $"{keepLimit:N0} ชิ้น";
+                    keepLimitSort = keepLimit;
+                    keepLimitTone = RloCellTone.Green;
+                }
+                else
+                {
+                    keepLimitText = "0 (ส่งหมด)";
+                    keepLimitSort = 0;
+                    keepLimitTone = RloCellTone.Plain;
+                }
+
+                string qtyPerTripText;
+                double qtyPerTripSort;
+                RloCellTone qtyPerTripTone;
+                if (effectiveAction == ItemDispatchAction.KeepInFarm)
+                {
+                    qtyPerTripText = "-";
+                    qtyPerTripSort = 0;
+                    qtyPerTripTone = RloCellTone.Plain;
+                }
+                else if (maxPerTrip > 0)
+                {
+                    qtyPerTripText = $"{maxPerTrip:N0} ชิ้น/รอบ";
+                    qtyPerTripSort = maxPerTrip;
+                    qtyPerTripTone = RloCellTone.Green;
+                }
+                else
+                {
+                    qtyPerTripText = "ทั้งหมด";
+                    qtyPerTripSort = 999_999_999;
+                    qtyPerTripTone = RloCellTone.Plain;
+                }
+
+                var row = NewRow(id, pick: true);
+                row.Kind = categoryKind;
+                row.Set(0, FormatItemName(itemId!));
+                row.Set(1, categoryTag);
+                row.Set(2, $"{qty:N0} ชิ้น", qty, qty > 0 ? RloCellTone.Green : RloCellTone.Plain);
+                row.Set(3, routeText, ToneForItemDispatchAction(effectiveAction));
+                row.Set(4, keepLimitText, keepLimitSort, keepLimitTone);
+                row.Set(5, qtyPerTripText, qtyPerTripSort, qtyPerTripTone);
             }
 
-            // 1. Seeds, Saplings & Spores (all configured crops)
+            // 0 = แปรรูป (Processed finished goods & byproducts)
+            foreach (var recipe in _coordinator!.Config.Recipes)
+            {
+                AddStorageItem(0, "แปรรูป", recipe.OutputItemId);
+                AddStorageItem(0, "แปรรูป", recipe.ByproductItemId);
+            }
+
+            // 1 = ผลผลิต (Fresh produce & livestock outputs)
             foreach (var crop in _coordinator.Config.Crops)
             {
-                AddStockItem("เมล็ดพันธุ์", crop.SeedItemId);
+                AddStorageItem(1, "ผลผลิต", crop.OutputItemId);
+            }
+            foreach (var animal in _coordinator.Config.Animals)
+            {
+                AddStorageItem(1, "ผลผลิต", animal.OutputItemId);
+                AddStorageItem(1, "ผลผลิต", animal.ByproductItemId);
             }
 
-            // 2. Core Farm Supplies & Consumables
+            // 2 = วัตถุดิบ (Core farm supplies, feeds, packaging, recipe inputs)
             var coreSupplies = new[]
             {
                 CropSimulationService.WaterItemId,
@@ -1070,37 +1469,37 @@ namespace AgricultureExpansion.UI
             };
             foreach (var supplyId in coreSupplies)
             {
-                AddStockItem("วัตถุดิบ", supplyId);
+                AddStorageItem(2, "วัตถุดิบ", supplyId);
             }
             foreach (var animal in _coordinator.Config.Animals)
             {
                 if (animal.FeedItemIds == null) continue;
                 foreach (var feedId in animal.FeedItemIds)
-                    AddStockItem("วัตถุดิบ", feedId);
+                    AddStorageItem(2, "วัตถุดิบ", feedId);
             }
-
-            // 3. Fresh Produce & Livestock Outputs
-            foreach (var crop in _coordinator.Config.Crops)
-            {
-                AddStockItem("ผลผลิต", crop.OutputItemId);
-            }
-            foreach (var animal in _coordinator.Config.Animals)
-            {
-                AddStockItem("ผลผลิต", animal.OutputItemId);
-                AddStockItem("ผลผลิต", animal.ByproductItemId);
-            }
-
-            // 4. Processing Inputs / Intermediates / Finished Goods
             foreach (var recipe in _coordinator.Config.Recipes)
             {
-                if (recipe.Inputs != null)
-                {
-                    foreach (var inp in recipe.Inputs)
-                        AddStockItem("วัตถุดิบ", inp.ItemId);
-                }
-                AddStockItem("แปรรูป", recipe.OutputItemId);
-                AddStockItem("แปรรูป", recipe.ByproductItemId);
+                if (recipe.Inputs == null) continue;
+                foreach (var inp in recipe.Inputs)
+                    AddStorageItem(2, "วัตถุดิบ", inp.ItemId);
             }
+
+            // 3 = เมล็ดพันธุ์ (Seeds, saplings & spores)
+            foreach (var crop in _coordinator.Config.Crops)
+            {
+                AddStorageItem(3, "เมล็ดพันธุ์", crop.SeedItemId);
+            }
+
+            // Any custom-routed items not already listed above
+            if (farm.ItemDispatchRules != null)
+            {
+                foreach (var r in farm.ItemDispatchRules)
+                {
+                    AddStorageItem(1, "ผลผลิต", r.ItemId);
+                }
+            }
+
+            selectedId = matchedSelectedId;
         }
 
         private void BuildMarketRows(FarmSaveData save)
@@ -1293,6 +1692,20 @@ namespace AgricultureExpansion.UI
             FarmDispatchMode.KeepProcessingInputs => "เก็บวัตถุดิบแปรรูปไว้ 100%",
             FarmDispatchMode.ProcessedOnly => "ส่งเฉพาะสินค้าแปรรูป",
             _ => "ส่งทั้งหมด (สด + แปรรูป)"
+        };
+
+        private static string FormatItemDispatchAction(ItemDispatchAction action) => action switch
+        {
+            ItemDispatchAction.SendToWarehouse => "ส่งไปเก็บโกดัง",
+            ItemDispatchAction.SellToImporter => "ส่งไปขาย Importer",
+            _ => "เก็บไว้ในฟาร์ม"
+        };
+
+        private static RloCellTone ToneForItemDispatchAction(ItemDispatchAction action) => action switch
+        {
+            ItemDispatchAction.SendToWarehouse => RloCellTone.Green,
+            ItemDispatchAction.SellToImporter => RloCellTone.Yellow,
+            _ => RloCellTone.Plain
         };
 
         private static string FormatQuality(ProduceQuality quality) => quality switch

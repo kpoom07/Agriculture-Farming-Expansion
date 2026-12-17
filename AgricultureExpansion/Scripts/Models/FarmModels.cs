@@ -94,6 +94,16 @@ namespace AgricultureExpansion.Models
         public float EquipmentUtilizationPct { get; set; }
     }
 
+    public sealed class FarmItemDispatchRule
+    {
+        public string ItemId { get; set; } = string.Empty;
+        public ItemDispatchAction Action { get; set; } = ItemDispatchAction.Default;
+        /// <summary>Maximum units of this item dispatched per hourly round (0 = unlimited, bounded by vehicle cargo &amp; stock).</summary>
+        public int MaxUnitsPerTrip { get; set; }
+        /// <summary>Maximum units to keep in the farm warehouse; only stock above this limit is dispatched/sold (0 = no custom reserve).</summary>
+        public int KeepInFarmLimit { get; set; }
+    }
+
     public sealed class FarmFacilityData
     {
         public string FarmId { get; set; } = string.Empty;
@@ -148,6 +158,7 @@ namespace AgricultureExpansion.Models
         public int TodayUnitsDispatched { get; set; }
         public float TodayExportRevenue { get; set; }
         public string LastDispatchSummary { get; set; } = string.Empty;
+        public List<FarmItemDispatchRule> ItemDispatchRules { get; set; } = new();
 
         // Placed physical stations bound 1:1 to real ItemInstance IDs
         public List<FarmStationState> Stations { get; set; } = new();

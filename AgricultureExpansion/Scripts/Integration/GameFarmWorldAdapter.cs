@@ -38,8 +38,13 @@ namespace AgricultureExpansion.Integration
                 if (playerRegs == null)
                     return result;
 
-                foreach (var reg in playerRegs)
+                // Collect valid player farm registrations first so WorldItemsHashSet is scanned in ONE O(W) pass
+                // instead of nested O(F * W) across every farm.
+                var farmEntries = new List<(BuildingRegistration Reg, FarmBuildingSnapshot Snap, HashSet<string> SeenIds)>(4);
+
+                for (int rIdx = 0; rIdx < playerRegs.Count; rIdx++)
                 {
+                    var reg = playerRegs[rIdx];
                     if (reg == null || !reg.HasEstablishedBusiness)
                         continue;
 
@@ -58,87 +63,76 @@ namespace AgricultureExpansion.Integration
 
                     var seenInstanceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                    void TryAddItemInstance(string fallbackKey, ItemInstance? inst)
-                    {
-                        if (inst == null || string.IsNullOrEmpty(inst.itemName))
-                            return;
-
-                        string instId = !string.IsNullOrEmpty(inst.id) ? inst.id : fallbackKey;
-                        if (!seenInstanceIds.Add(instId))
-                            return;
-
-                        // Migrate any legacy mod storage shelf IDs directly to Native Big Ambitions shelves
-                        if (string.Equals(inst.itemName, "agrifarm:itemname_eqfarmstoragerack", StringComparison.OrdinalIgnoreCase))
-                            inst.itemName = "ba:itemname_palletshelf";
-                        else if (string.Equals(inst.itemName, "agrifarm:itemname_eqfarmcoldstorage", StringComparison.OrdinalIgnoreCase))
-                            inst.itemName = "ba:itemname_industrialfridge";
-
-                        string? eqId = GameEquipmentRegistrar.TryExtractEquipmentId(inst.itemName, _config);
-                        if (string.IsNullOrEmpty(eqId))
-                        {
-                            var def = inst.ItemCached ?? ItemsGetter.GetByName(inst.itemName, suppressError: true);
-                            if (TryClassifyNativeFarmItem(inst.itemName, def, out var nativeMapped))
-                                eqId = nativeMapped;
-                        }
-
-                        if (string.IsNullOrEmpty(eqId))
-                            return;
-
-                        var eqDef = _config.GetEquipment(eqId);
-                        snap.PlacedStations.Add(new PlacedStationSnapshot
-                        {
-                            InstanceId = instId,
-                            EquipmentId = eqId!,
-                            Kind = ParseStationKind(eqDef?.StationKind),
-                            HasWorldTransform = true,
-                            PositionX = inst.position.x,
-                            PositionZ = inst.position.z,
-                            RotationY = inst.yRotation
-                        });
-                    }
-
                     if (reg.itemInstances != null)
                     {
                         foreach (var kv in reg.itemInstances)
-                            TryAddItemInstance(kv.Key.ToString(), kv.Value);
+                            TryAddItemInstanceToSnapshot(snap, seenInstanceIds, kv.Key.ToString(), kv.Value);
                     }
 
-                    // Fallback 1: Scan SaveGameManager.Current.WorldItemsHashSet for items at this address
-                    // (catches items placed via Interior Designer / Blueprint before reg.itemInstances syncs)
-                    var worldItems = SaveGameManager.Current?.WorldItemsHashSet;
-                    if (worldItems != null && reg.Address != null)
+                    farmEntries.Add((reg, snap, seenInstanceIds));
+                }
+
+                if (farmEntries.Count == 0)
+                    return result;
+
+                // Fallback 1: Single-pass O(W) scan over WorldItemsHashSet for all player farms
+#pragma warning disable CS0618
+                var worldItems = SaveGameManager.Current?.WorldItemsHashSet;
+#pragma warning restore CS0618
+                if (worldItems != null)
+                {
+                    foreach (var inst in worldItems)
                     {
-                        foreach (var inst in worldItems)
+                        if (inst == null || string.IsNullOrEmpty(inst.itemName))
+                            continue;
+
+                        int instNum;
+                        string? instStreet;
+                        if (inst.AddressCached != null)
                         {
-                            if (inst == null || string.IsNullOrEmpty(inst.itemName))
-                                continue;
+                            instNum = inst.AddressCached.streetNumber;
+                            instStreet = inst.AddressCached.streetName;
+                        }
+                        else if (!string.IsNullOrEmpty(inst.streetName))
+                        {
+                            instNum = inst.streetNumber;
+                            instStreet = inst.streetName;
+                        }
+                        else
+                        {
+                            continue;
+                        }
 
-                            bool sameAddr = false;
-                            if (inst.AddressCached != null)
-                            {
-                                sameAddr = inst.AddressCached.streetNumber == reg.Address.streetNumber &&
-                                           string.Equals(inst.AddressCached.streetName, reg.Address.streetName, StringComparison.OrdinalIgnoreCase);
-                            }
-                            else if (!string.IsNullOrEmpty(inst.streetName))
-                            {
-                                sameAddr = inst.streetNumber == reg.Address.streetNumber &&
-                                           string.Equals(inst.streetName, reg.Address.streetName, StringComparison.OrdinalIgnoreCase);
-                            }
+                        if (string.IsNullOrEmpty(instStreet))
+                            continue;
 
-                            if (sameAddr)
-                                TryAddItemInstance($"world_{inst.GetHashCode()}", inst);
+                        for (int f = 0; f < farmEntries.Count; f++)
+                        {
+                            var entry = farmEntries[f];
+                            var addr = entry.Reg.Address;
+                            if (addr != null &&
+                                addr.streetNumber == instNum &&
+                                string.Equals(addr.streetName, instStreet, StringComparison.OrdinalIgnoreCase))
+                            {
+                                TryAddItemInstanceToSnapshot(entry.Snap, entry.SeenIds, $"world_{inst.GetHashCode()}", inst);
+                                break;
+                            }
                         }
                     }
+                }
 
-                    // Fallback 2: If player is currently inside this building, include live BuildingManager controllers
-                    var game = SaveGameManager.Current;
-                    if (game != null && reg.Address != null &&
-                        BuildingManager.Instance != null &&
-                        BuildingManager.Instance.allItemControllers != null &&
+                // Fallback 2: If player is currently inside one of these farm buildings, include live BuildingManager controllers
+                var game = SaveGameManager.Current;
+                var liveCtrls = BuildingManager.Instance != null ? BuildingManager.Instance.allItemControllers : null;
+
+                for (int f = 0; f < farmEntries.Count; f++)
+                {
+                    var (reg, snap, seenInstanceIds) = farmEntries[f];
+
+                    if (game != null && reg.Address != null && liveCtrls != null &&
                         game.CurrentStreetNumber == reg.Address.streetNumber &&
                         string.Equals(game.CurrentStreetName, reg.Address.streetName, StringComparison.OrdinalIgnoreCase))
                     {
-                        var liveCtrls = BuildingManager.Instance.allItemControllers;
                         for (int i = 0; i < liveCtrls.Count; i++)
                         {
                             var ic = liveCtrls[i];
@@ -147,7 +141,7 @@ namespace AgricultureExpansion.Integration
 
                             if (ic.ItemInstance != null)
                             {
-                                TryAddItemInstance($"live_{ic.GetInstanceID()}", ic.ItemInstance);
+                                TryAddItemInstanceToSnapshot(snap, seenInstanceIds, $"live_{ic.GetInstanceID()}", ic.ItemInstance);
                             }
                             else if (!string.IsNullOrEmpty(ic.itemName))
                             {
@@ -190,6 +184,49 @@ namespace AgricultureExpansion.Integration
             }
 
             return result;
+        }
+
+        private void TryAddItemInstanceToSnapshot(
+            FarmBuildingSnapshot snap,
+            HashSet<string> seenInstanceIds,
+            string fallbackKey,
+            ItemInstance? inst)
+        {
+            if (inst == null || string.IsNullOrEmpty(inst.itemName))
+                return;
+
+            string instId = !string.IsNullOrEmpty(inst.id) ? inst.id : fallbackKey;
+            if (!seenInstanceIds.Add(instId))
+                return;
+
+            // Migrate any legacy mod storage shelf IDs directly to Native Big Ambitions shelves
+            if (string.Equals(inst.itemName, "agrifarm:itemname_eqfarmstoragerack", StringComparison.OrdinalIgnoreCase))
+                inst.itemName = "ba:itemname_palletshelf";
+            else if (string.Equals(inst.itemName, "agrifarm:itemname_eqfarmcoldstorage", StringComparison.OrdinalIgnoreCase))
+                inst.itemName = "ba:itemname_industrialfridge";
+
+            string? eqId = GameEquipmentRegistrar.TryExtractEquipmentId(inst.itemName, _config);
+            if (string.IsNullOrEmpty(eqId))
+            {
+                var def = inst.ItemCached ?? ItemsGetter.GetByName(inst.itemName, suppressError: true);
+                if (TryClassifyNativeFarmItem(inst.itemName, def, out var nativeMapped))
+                    eqId = nativeMapped;
+            }
+
+            if (string.IsNullOrEmpty(eqId))
+                return;
+
+            var eqDef = _config.GetEquipment(eqId);
+            snap.PlacedStations.Add(new PlacedStationSnapshot
+            {
+                InstanceId = instId,
+                EquipmentId = eqId!,
+                Kind = ParseStationKind(eqDef?.StationKind),
+                HasWorldTransform = true,
+                PositionX = inst.position.x,
+                PositionZ = inst.position.z,
+                RotationY = inst.yRotation
+            });
         }
 
         public List<FarmEmployeeSnapshot> GetEmployeesAtAddress(string addressKey)
@@ -303,7 +340,10 @@ namespace AgricultureExpansion.Integration
 
             try
             {
-                var reg = FindPlayerBuildingRegistration(addressKey);
+                if (!TryParseAddressKey(addressKey, out int targetStreetNum, out string targetStreetName))
+                    return false;
+
+                var reg = FindPlayerBuildingRegistration(targetStreetNum, targetStreetName);
                 if (reg == null || !reg.HasEstablishedBusiness)
                     return false;
 
@@ -319,8 +359,47 @@ namespace AgricultureExpansion.Integration
                 if (!BusinessHelper.IsBusinessOpen(reg, currentHour))
                     return false;
 
-                var staff = GetEmployeesAtAddress(addressKey);
-                return staff.Any(e => e.IsWorkingNow);
+                // Zero-allocation scan over EmployeeInstances (avoids GetEmployeesAtAddress snapshot/LINQ allocations)
+                var emps = game.EmployeeInstances;
+                if (emps != null)
+                {
+                    for (int i = 0; i < emps.Count; i++)
+                    {
+                        var emp = emps[i];
+                        if (emp == null || emp.IsCandidate || emp.isAbsent || emp.assignedAddress == null)
+                            continue;
+
+                        if (!AddressMatches(emp.assignedAddress, targetStreetNum, targetStreetName))
+                            continue;
+
+                        try
+                        {
+                            if (emp.IsAssignedToAnyWorkShift())
+                            {
+                                if (emp.IsWorking(false, default))
+                                    return true;
+                            }
+                            else if (emp.assignedWeeklyHours > 0)
+                            {
+                                return true;
+                            }
+                            else
+                            {
+                                string skill = emp.GetPrimarySkill() ?? string.Empty;
+                                if (Production.FarmWarehouseDispatchService.IsDriverCapableSkill(skill))
+                                    return true;
+                            }
+                        }
+                        catch
+                        {
+                            if (emp.assignedWeeklyHours > 0)
+                                return true;
+                        }
+                    }
+                }
+
+                // Fallback: check off-payroll RLO professionals assigned to this farm
+                return RLOHiringBridge.HasOffPayrollRLOStaffAtAddress(targetStreetNum, targetStreetName);
             }
             catch
             {
@@ -876,9 +955,59 @@ namespace AgricultureExpansion.Integration
             if (SaveGameManager.Current == null || string.IsNullOrWhiteSpace(addressKey))
                 return null;
 
+            if (!TryParseAddressKey(addressKey, out int streetNumber, out string streetName))
+                return null;
+
+            return FindPlayerBuildingRegistration(streetNumber, streetName);
+        }
+
+        private static BuildingRegistration? FindPlayerBuildingRegistration(int streetNumber, string streetName)
+        {
+            if (SaveGameManager.Current == null || string.IsNullOrEmpty(streetName))
+                return null;
+
             var playerRegs = BuildingHelper.GetPlayerBuildingRegistrations(null, null);
-            return playerRegs?.FirstOrDefault(r =>
-                r != null && string.Equals(FormatAddressKey(r.Address), addressKey, StringComparison.OrdinalIgnoreCase));
+            if (playerRegs == null)
+                return null;
+
+            for (int i = 0; i < playerRegs.Count; i++)
+            {
+                var r = playerRegs[i];
+                if (r != null && AddressMatches(r.Address, streetNumber, streetName))
+                    return r;
+            }
+
+            return null;
+        }
+
+        public static bool TryParseAddressKey(string addressKey, out int streetNumber, out string streetName)
+        {
+            int sep = addressKey.IndexOf('|');
+            if (sep <= 0)
+                sep = addressKey.IndexOf(' ');
+
+            if (sep <= 0 || sep >= addressKey.Length - 1)
+            {
+                streetNumber = 0;
+                streetName = string.Empty;
+                return false;
+            }
+
+            if (!int.TryParse(addressKey.Substring(0, sep), out streetNumber))
+            {
+                streetName = string.Empty;
+                return false;
+            }
+
+            streetName = addressKey.Substring(sep + 1).Trim();
+            return streetName.Length > 0;
+        }
+
+        private static bool AddressMatches(Address? addr, int streetNumber, string streetName)
+        {
+            return addr != null &&
+                   addr.streetNumber == streetNumber &&
+                   string.Equals(addr.streetName, streetName, StringComparison.OrdinalIgnoreCase);
         }
 
         public static string FormatAddressKey(Address? address)

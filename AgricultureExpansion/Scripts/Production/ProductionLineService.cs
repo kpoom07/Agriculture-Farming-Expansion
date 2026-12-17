@@ -264,7 +264,18 @@ namespace AgricultureExpansion.Production
                     out bool hasAdjacentStorage,
                     out int nonStorageProducerCount);
 
-                bool clusterHasConveyor = cluster.Count >= 2 && cluster.Any(cIdx => poses[cIdx].IsConveyor);
+                bool clusterHasConveyor = false;
+                if (cluster.Count >= 2)
+                {
+                    for (int ci = 0; ci < cluster.Count; ci++)
+                    {
+                        if (poses[cluster[ci]].IsConveyor)
+                        {
+                            clusterHasConveyor = true;
+                            break;
+                        }
+                    }
+                }
 
                 for (int i = 0; i < cluster.Count; i++)
                 {
@@ -337,7 +348,8 @@ namespace AgricultureExpansion.Production
             out Dictionary<string, string> upstreamStationById,
             out Dictionary<string, string> downstreamStationById)
         {
-            directNext = new Dictionary<string, NodePose>(StringComparer.OrdinalIgnoreCase);
+            int n = poses.Count;
+            directNext = new Dictionary<string, NodePose>(n, StringComparer.OrdinalIgnoreCase);
             var usedInputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var src in poses)
@@ -377,8 +389,8 @@ namespace AgricultureExpansion.Production
                 }
             }
 
-            upstreamStationById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            downstreamStationById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            upstreamStationById = new Dictionary<string, string>(n, StringComparer.OrdinalIgnoreCase);
+            downstreamStationById = new Dictionary<string, string>(n, StringComparer.OrdinalIgnoreCase);
 
             foreach (var src in poses)
             {
@@ -402,12 +414,11 @@ namespace AgricultureExpansion.Production
                 }
             }
 
-            int n = poses.Count;
             adj = new List<int>[n];
             for (int i = 0; i < n; i++)
-                adj[i] = new List<int>();
+                adj[i] = new List<int>(4);
 
-            var indexById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var indexById = new Dictionary<string, int>(n, StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < n; i++)
                 indexById[poses[i].Snapshot.InstanceId] = i;
 
@@ -440,7 +451,12 @@ namespace AgricultureExpansion.Production
                 }
             }
 
-            outputSinks = poses.Where(p => p.IsOutputSink).ToList();
+            outputSinks = new List<NodePose>(8);
+            for (int i = 0; i < n; i++)
+            {
+                if (poses[i].IsOutputSink)
+                    outputSinks.Add(poses[i]);
+            }
         }
 
         private static int CountPipeSupportsForNode(NodePose target, List<NodePose> poses)

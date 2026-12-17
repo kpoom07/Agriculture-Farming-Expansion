@@ -66,6 +66,10 @@ namespace AgricultureExpansion.Integration
         private static readonly Dictionary<string, ShowcaseVisualSpec> _showcaseSpecs = new(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<int> _patchedShelfInstanceIds = new();
         private static readonly Dictionary<(int MatId, int ColorKey), Material> _tintedMaterialCache = new();
+        private static readonly List<ShelfController> _cachedBuildingShelves = new();
+        private static readonly Dictionary<int, string?> _lastRefreshedStockByShelfId = new();
+        private static int _lastScannedBuildingItemCount = -1;
+        private static bool _buildingShelvesScanned;
 
         private static string? _modRootPath;
 
@@ -184,17 +188,92 @@ namespace AgricultureExpansion.Integration
         public static void ClearSceneShelfCache()
         {
             _patchedShelfInstanceIds.Clear();
+            _cachedBuildingShelves.Clear();
+            _lastRefreshedStockByShelfId.Clear();
+            _lastScannedBuildingItemCount = -1;
+            _buildingShelvesScanned = false;
         }
 
         /// <summary>
-        /// Scans all active/inactive ShelfController instances in the current scene and ensures
-        /// every shelf that can showcase mod products has cloned 3D visual containers under
+        /// Fast, zero-scene-scan shelf refresh for the active building interior.
+        /// Uses BuildingManager.Instance.allItemControllers instead of FindObjectsOfType&lt;ShelfController&gt;(true),
+        /// caches shelf references for the current building, and skips buildings with zero showcase shelves
+        /// (such as R&amp;D Labs, offices, or apartments) in O(1) time with 0 B allocation.
+        /// </summary>
+        public static int RefreshBuildingShelvesFast(bool forceRescan = false)
+        {
+            if (_showcaseSpecs.Count == 0)
+                return 0;
+
+            var bm = BuildingManager.Instance;
+            if (bm == null || bm.allItemControllers == null)
+                return forceRescan ? PatchAllSceneShelves() : 0;
+
+            int patchedCount = 0;
+            try
+            {
+                var controllers = bm.allItemControllers;
+                int count = controllers.Count;
+
+                if (forceRescan || !_buildingShelvesScanned || count != _lastScannedBuildingItemCount)
+                {
+                    _cachedBuildingShelves.Clear();
+                    _lastScannedBuildingItemCount = count;
+                    _buildingShelvesScanned = true;
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        var ic = controllers[i];
+                        if (ic is ShelfController sc && !string.IsNullOrWhiteSpace(sc.itemName))
+                        {
+                            _cachedBuildingShelves.Add(sc);
+                        }
+                    }
+                }
+
+                if (_cachedBuildingShelves.Count == 0)
+                    return 0;
+
+                for (int i = _cachedBuildingShelves.Count - 1; i >= 0; i--)
+                {
+                    var sc = _cachedBuildingShelves[i];
+                    if (sc == null)
+                    {
+                        _cachedBuildingShelves.RemoveAt(i);
+                        continue;
+                    }
+
+                    int instId = sc.GetInstanceID();
+                    if (!_patchedShelfInstanceIds.Contains(instId))
+                    {
+                        if (PatchSingleShelfController(sc))
+                            patchedCount++;
+                        _patchedShelfInstanceIds.Add(instId);
+                    }
+
+                    RefreshShelfIfHoldingModProduct(sc, instId);
+                }
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Warn($"Error refreshing building showcase shelves: {ex.Message}");
+            }
+
+            return patchedCount;
+        }
+
+        /// <summary>
+        /// Scans ShelfController instances in the current building (or scene if BuildingManager is unavailable)
+        /// and ensures every shelf that can showcase mod products has cloned 3D visual containers under
         /// itemsVisualsContainer, then refreshes any shelf currently holding a mod product.
         /// </summary>
         public static int PatchAllSceneShelves()
         {
             if (_showcaseSpecs.Count == 0)
                 return 0;
+
+            if (BuildingManager.Instance != null && BuildingManager.Instance.allItemControllers != null)
+                return RefreshBuildingShelvesFast(forceRescan: true);
 
             int patchedCount = 0;
             try
@@ -219,7 +298,7 @@ namespace AgricultureExpansion.Integration
                         _patchedShelfInstanceIds.Add(instId);
                     }
 
-                    RefreshShelfIfHoldingModProduct(sc);
+                    RefreshShelfIfHoldingModProduct(sc, instId);
                 }
             }
             catch (Exception ex)
@@ -293,7 +372,7 @@ namespace AgricultureExpansion.Integration
             return addedAny;
         }
 
-        private static void RefreshShelfIfHoldingModProduct(ShelfController sc)
+        private static void RefreshShelfIfHoldingModProduct(ShelfController sc, int instId)
         {
             try
             {
@@ -302,25 +381,42 @@ namespace AgricultureExpansion.Integration
                     return;
 
                 var stock = ItemHelper.GetStockInstance(itemInstance);
-                if (stock == null || string.IsNullOrWhiteSpace(stock.itemName))
+                string? stockItemName = stock?.itemName;
+
+                if (string.IsNullOrWhiteSpace(stockItemName))
+                {
+                    _lastRefreshedStockByShelfId[instId] = null;
                     return;
-                if (!_showcaseSpecs.ContainsKey(stock.itemName))
+                }
+
+                if (!_showcaseSpecs.TryGetValue(stockItemName!, out var spec))
+                {
+                    _lastRefreshedStockByShelfId[instId] = stockItemName;
                     return;
+                }
+
+                // Fast path: if this shelf already had this exact mod product applied, skip reflection entirely
+                if (_lastRefreshedStockByShelfId.TryGetValue(instId, out var prevStock) &&
+                    string.Equals(prevStock, stockItemName, StringComparison.Ordinal))
+                {
+                    return;
+                }
 
                 var selectedContainer = ShelfSelectedContainerField?.GetValue(sc) as Transform;
                 var selectedName = ShelfSelectedItemNameField?.GetValue(sc) as string;
-                string expectedKey = ExtractIdWithoutType(stock.itemName);
 
                 if (selectedContainer == null ||
-                    !string.Equals(selectedContainer.name, expectedKey, StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(selectedName, stock.itemName, StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(selectedContainer.name, spec.ProductKey, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(selectedName, stockItemName, StringComparison.OrdinalIgnoreCase))
                 {
                     // Clear stale selection so ShowItemVisuals does not early-exit
                     ShelfSelectedContainerField?.SetValue(sc, null);
                     ShelfSelectedItemNameField?.SetValue(sc, null);
-                    sc.ShowItemVisuals(stock.itemName, false);
+                    sc.ShowItemVisuals(stockItemName, false);
                     sc.UpdateVisuals();
                 }
+
+                _lastRefreshedStockByShelfId[instId] = stockItemName;
             }
             catch { }
         }

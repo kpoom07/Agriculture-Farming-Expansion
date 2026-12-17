@@ -73,4 +73,12 @@ namespace AgricultureExpansion.Models
         KeepProcessingInputs = 1,
         ProcessedOnly = 2
     }
+
+    public enum ItemDispatchAction
+    {
+        Default = 0,
+        KeepInFarm = 1,
+        SendToWarehouse = 2,
+        SellToImporter = 3
+    }
 }

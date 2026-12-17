@@ -22,12 +22,22 @@ namespace AgricultureExpansion.Integration
     /// </summary>
     public sealed class FarmWorldController : MonoBehaviour
     {
+        private enum StationAnimKind : byte
+        {
+            None = 0,
+            FanZ = 1,
+            CompostX = 2,
+            AgitatorY = 3,
+            AnimalBob = 4
+        }
+
         private sealed class StationVisualEntry
         {
             public string InstanceId { get; set; } = string.Empty;
             public string EquipmentId { get; set; } = string.Empty;
             public Transform Transform { get; set; } = null!;
             public Transform? AnimPart { get; set; }
+            public StationAnimKind AnimKind { get; set; }
             public Transform? AnchorBeltIn { get; set; }
             public Transform? AnchorBeltOut { get; set; }
             public Transform? AnchorPipeIn { get; set; }
@@ -39,6 +49,14 @@ namespace AgricultureExpansion.Integration
             public Transform? LensRed { get; set; }
             public List<Transform> Workpoints { get; } = new();
             public bool IsNativeShelfOrSink { get; set; }
+        }
+
+        private struct WorkerPlan
+        {
+            public int StationIndex;
+            public float NextSwitchTime;
+            public Vector3 TargetStandPos;
+            public bool HasTargetStandPos;
         }
 
         private sealed class WorkerEntry
@@ -61,19 +79,25 @@ namespace AgricultureExpansion.Integration
         private bool _isRivalFarm;
         private bool _cachedStaffed;
         private float _nextNavTime;
-        private float _nextRescanTime;
+        private float _nextWorkerRescanTime;
         private float _nextStaffCheckTime;
+        private int _lastStaffCheckHour = -1;
         private float _nextStateSyncTime;
+        private bool _visualStateDirty = true;
         private float _nextUnscaledLayoutCheck;
         private float _nextShelfVisualCheckTime;
         private int _lastLayoutSignature;
         private int _pendingLayoutSignature;
         private bool _hasPendingLayoutChange;
+        private bool _roomHasAnyAgriItem;
+        private int _lastCheckedControllerCount = -1;
 
         private readonly List<StationVisualEntry> _stations = new();
+        private readonly List<StationVisualEntry> _animatedStations = new();
         private readonly List<StationVisualEntry> _workableStations = new();
         private readonly List<WorkerEntry> _workers = new();
-        private readonly Dictionary<string, (int StationIndex, float NextSwitchTime)> _workerPlan = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, WorkerEntry> _workerByIdCache = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, WorkerPlan> _workerPlan = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, FarmStationState> _stateByIdCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly MethodInfo? ReleaseAllIconsMethod =
             typeof(ItemWarningIconManager).GetMethod("ReleaseAllIcons", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
@@ -83,6 +107,13 @@ namespace AgricultureExpansion.Integration
             typeof(ItemWarningIconManager).GetField("_isVisible", BindingFlags.NonPublic | BindingFlags.Instance);
         private static FarmWorldController? _activeInstance;
         private ItemWarningIconManager[]? _cachedWarningManagers;
+
+        public static void MarkVisualStateDirty()
+        {
+            var inst = _activeInstance;
+            if (inst != null)
+                inst._visualStateDirty = true;
+        }
 
         public static void NotifyItemHiddenOrDestroyed(ItemController? ctrl)
         {
@@ -137,17 +168,24 @@ namespace AgricultureExpansion.Integration
         private void HandleItemDropped(ItemController _)
         {
             _nextShelfVisualCheckTime = 0f;
-            try { GameItemVisualHelper.PatchAllSceneShelves(); } catch { }
+            _lastCheckedControllerCount = -1;
+            _nextUnscaledLayoutCheck = 0f;
+            AgriProductionLineRequirement.InvalidateCache();
+            try { GameItemVisualHelper.RefreshBuildingShelvesFast(forceRescan: true); } catch { }
         }
 
         private void HandleEnterBuilding(Address address)
         {
             _lastLayoutSignature = 0;
-            _nextShelfVisualCheckTime = 0f;
+            _hasPendingLayoutChange = false;
+            _roomHasAnyAgriItem = false;
+            _lastCheckedControllerCount = -1;
+            _nextShelfVisualCheckTime = Time.unscaledTime + 2.0f;
+            _visualStateDirty = true;
             AgriProductionLineRequirement.InvalidateCache();
             GameItemVisualHelper.ClearSceneShelfCache();
             RefreshRoomContext(address);
-            try { GameItemVisualHelper.PatchAllSceneShelves(); } catch { }
+            try { GameItemVisualHelper.RefreshBuildingShelvesFast(forceRescan: true); } catch { }
         }
 
         private void HandleExitBuilding(Address _)
@@ -159,11 +197,17 @@ namespace AgricultureExpansion.Integration
             _cachedFarmData = null;
             _cachedWarningManagers = null;
             _lastLayoutSignature = 0;
+            _hasPendingLayoutChange = false;
+            _roomHasAnyAgriItem = false;
+            _lastCheckedControllerCount = -1;
+            _lastStaffCheckHour = -1;
             AgriProductionLineRequirement.InvalidateCache();
             GameItemVisualHelper.ClearSceneShelfCache();
             _stations.Clear();
+            _animatedStations.Clear();
             _workableStations.Clear();
             _workers.Clear();
+            _workerByIdCache.Clear();
             _workerPlan.Clear();
             _stateByIdCache.Clear();
         }
@@ -177,9 +221,14 @@ namespace AgricultureExpansion.Integration
             _cachedFarmData = null;
             _cachedWarningManagers = null;
             _stations.Clear();
+            _animatedStations.Clear();
             _workableStations.Clear();
             _workers.Clear();
+            _workerByIdCache.Clear();
+            _workerPlan.Clear();
             _stateByIdCache.Clear();
+            _lastStaffCheckHour = -1;
+            _visualStateDirty = true;
 
             try
             {
@@ -197,10 +246,19 @@ namespace AgricultureExpansion.Integration
 
                 _currentAddressKey = GameFarmWorldAdapter.FormatAddressKey(reg.Address);
                 _isInsideFarm = true;
+                _roomHasAnyAgriItem = true;
                 _isRivalFarm = !reg.RentedByPlayer && !string.IsNullOrEmpty(reg.businessOwnerRivalId);
-                _nextRescanTime = Time.time + 20f;
+                _nextWorkerRescanTime = Time.time + 25f;
                 _nextUnscaledLayoutCheck = Time.unscaledTime + 1.0f;
                 ScanRoomObjects();
+                // Initialize baseline layout signature immediately so the first CheckUnscaledLayout tick
+                // does not trigger a redundant full rescan + warning icon refresh 2 seconds after entering.
+                if (TryComputeLayoutSignature(out int initialSig, out bool hasAgri, out int ctrlCount))
+                {
+                    _lastLayoutSignature = initialSig;
+                    _roomHasAnyAgriItem = hasAgri;
+                    _lastCheckedControllerCount = ctrlCount;
+                }
             }
             catch (Exception ex)
             {
@@ -208,11 +266,25 @@ namespace AgricultureExpansion.Integration
             }
         }
 
+        private static StationAnimKind ResolveAnimKind(string eqId)
+        {
+            return eqId switch
+            {
+                "climate_control" or "ventilation_unit" => StationAnimKind.FanZ,
+                "compost_bin" => StationAnimKind.CompostX,
+                "nutrient_tank" or "milk_tank" or "yogurt_tank" or
+                "pasteurizer_machine" or "juicer_machine" or "packaging_machine" => StationAnimKind.AgitatorY,
+                "dairy_cow_pen" or "livestock_pen" or "pig_pen" or "chicken_pen" => StationAnimKind.AnimalBob,
+                _ => StationAnimKind.None
+            };
+        }
+
         private void ScanRoomObjects()
         {
             _stations.Clear();
+            _animatedStations.Clear();
             _workableStations.Clear();
-            _workers.Clear();
+            _workerPlan.Clear();
 
             IReadOnlyList<ItemController>? items = BuildingManager.Instance != null &&
                                                    BuildingManager.Instance.allItemControllers != null &&
@@ -251,13 +323,16 @@ namespace AgricultureExpansion.Integration
                 var couplers = visual != null ? visual.Find("Couplers") : null;
                 var stackLight = visual != null ? visual.Find("StackLight") : null;
                 var wpRoot = visual != null ? visual.Find("10_WORKPOINTS") : null;
+                var animPart = visual != null ? visual.Find("AnimPart") : null;
+                var animKind = animPart != null ? ResolveAnimKind(eqId!) : StationAnimKind.None;
 
                 var entry = new StationVisualEntry
                 {
                     InstanceId = ic.ItemInstance?.id ?? string.Empty,
                     EquipmentId = eqId!,
                     Transform = ic.transform,
-                    AnimPart = visual != null ? visual.Find("AnimPart") : null,
+                    AnimPart = animPart,
+                    AnimKind = animKind,
                     AnchorBeltIn = anchors != null ? anchors.Find("ANCHOR_BeltIn") : null,
                     AnchorBeltOut = anchors != null ? anchors.Find("ANCHOR_BeltOut") : null,
                     AnchorPipeIn = anchors != null ? anchors.Find("ANCHOR_PipeIn") : null,
@@ -277,13 +352,20 @@ namespace AgricultureExpansion.Integration
                 }
 
                 _stations.Add(entry);
+                if (animKind != StationAnimKind.None)
+                    _animatedStations.Add(entry);
                 if (!isNativeShelf && eqId != "conveyor_belt")
                     _workableStations.Add(entry);
             }
 
             UpdateVisualLineCouplers();
             SyncStationVisualStates();
+            RefreshRoomWorkers();
+        }
 
+        private void RefreshRoomWorkers()
+        {
+            _workers.Clear();
             var emps = UnityEngine.Object.FindObjectsOfType<Employee>();
             for (int i = 0; i < emps.Length; i++)
             {
@@ -291,29 +373,39 @@ namespace AgricultureExpansion.Integration
                 if (emp == null || emp.isPlayer || emp.employeeInstance == null)
                     continue;
 
+                string empId = emp.employeeInstance.id;
+                if (_workerByIdCache.TryGetValue(empId, out var cached) && ReferenceEquals(cached.Employee, emp))
+                {
+                    _workers.Add(cached);
+                    continue;
+                }
+
                 var entry = new WorkerEntry
                 {
                     Employee = emp,
-                    EmployeeId = emp.employeeInstance.id,
+                    EmployeeId = empId,
                     Agent = emp.GetComponent<NavMeshAgent>(),
                     Animator = emp.GetComponentInChildren<Animator>()
                 };
 
                 if (entry.Animator != null && entry.Animator.parameterCount > 0)
                 {
-                    foreach (var p in entry.Animator.parameters)
+                    var parameters = entry.Animator.parameters;
+                    for (int p = 0; p < parameters.Length; p++)
                     {
-                        if (p.type == AnimatorControllerParameterType.Bool &&
-                            (p.name.IndexOf("work", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                             p.name.IndexOf("interact", StringComparison.OrdinalIgnoreCase) >= 0))
+                        var param = parameters[p];
+                        if (param.type == AnimatorControllerParameterType.Bool &&
+                            (param.name.IndexOf("work", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             param.name.IndexOf("interact", StringComparison.OrdinalIgnoreCase) >= 0))
                         {
-                            entry.WorkAnimHash = p.nameHash;
+                            entry.WorkAnimHash = param.nameHash;
                             entry.HasWorkAnimHash = true;
                             break;
                         }
                     }
                 }
 
+                _workerByIdCache[empId] = entry;
                 _workers.Add(entry);
             }
         }
@@ -440,8 +532,19 @@ namespace AgricultureExpansion.Integration
             }
         }
 
+        private static void SetLocalScaleIfChanged(Transform tf, Vector3 target)
+        {
+            if ((tf.localScale - target).sqrMagnitude > 1e-6f)
+                tf.localScale = target;
+        }
+
         private void SyncStationVisualStates()
         {
+            using var _pm = FarmPerfDiagnostics.MarkerVisualSync.Auto();
+            using var _sw = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.VisualSync);
+
+            _visualStateDirty = false;
+
             if (_saveManager == null || _coordinator == null || string.IsNullOrEmpty(_currentAddressKey))
                 return;
 
@@ -477,7 +580,7 @@ namespace AgricultureExpansion.Integration
                 if (string.IsNullOrEmpty(st.InstanceId) || !_stateByIdCache.TryGetValue(st.InstanceId, out var sim))
                     continue;
 
-                // Update 3-color StackLight status lenses
+                // Update 3-color StackLight status lenses (only dirty transform when scale actually changed)
                 if (st.LensGreen != null && st.LensAmber != null && st.LensRed != null)
                 {
                     bool isOff = !sim.IsEnabled || sim.WorkState == StationWorkState.Disabled;
@@ -490,9 +593,9 @@ namespace AgricultureExpansion.Integration
                                   sim.WorkState == StationWorkState.ReadyToHarvest;
                     bool isRun = !isOff && !isErr && !isWarn && sim.WorkState == StationWorkState.Running;
 
-                    st.LensGreen.localScale = isRun ? new Vector3(0.064f, 0.032f, 0.064f) : new Vector3(0.046f, 0.024f, 0.046f);
-                    st.LensAmber.localScale = isWarn ? new Vector3(0.064f, 0.032f, 0.064f) : new Vector3(0.046f, 0.024f, 0.046f);
-                    st.LensRed.localScale = isErr ? new Vector3(0.066f, 0.034f, 0.066f) : new Vector3(0.046f, 0.024f, 0.046f);
+                    SetLocalScaleIfChanged(st.LensGreen, isRun ? new Vector3(0.064f, 0.032f, 0.064f) : new Vector3(0.046f, 0.024f, 0.046f));
+                    SetLocalScaleIfChanged(st.LensAmber, isWarn ? new Vector3(0.064f, 0.032f, 0.064f) : new Vector3(0.046f, 0.024f, 0.046f));
+                    SetLocalScaleIfChanged(st.LensRed, isErr ? new Vector3(0.066f, 0.034f, 0.066f) : new Vector3(0.046f, 0.024f, 0.046f));
                 }
 
                 // Scale crop foliage based on live growth progress
@@ -500,7 +603,7 @@ namespace AgricultureExpansion.Integration
                 {
                     if (!sim.IsSeeded)
                     {
-                        st.AnimPart.localScale = new Vector3(0.20f, 0.15f, 0.20f);
+                        SetLocalScaleIfChanged(st.AnimPart, new Vector3(0.20f, 0.15f, 0.20f));
                     }
                     else
                     {
@@ -508,10 +611,62 @@ namespace AgricultureExpansion.Integration
                         float req = crop != null ? Mathf.Max(1f, crop.GrowthHours) : 72f;
                         float ratio = Mathf.Clamp01(sim.GrowthProgressHours / req);
                         float s = Mathf.Lerp(0.35f, 1.0f, ratio);
-                        st.AnimPart.localScale = new Vector3(s, s, s);
+                        SetLocalScaleIfChanged(st.AnimPart, new Vector3(s, s, s));
                     }
                 }
             }
+        }
+
+        private bool TryComputeLayoutSignature(out int sig, out bool hasAnyAgriItem, out int controllerCount)
+        {
+            sig = 17;
+            hasAnyAgriItem = _isInsideFarm;
+            controllerCount = 0;
+
+            IReadOnlyList<ItemController>? controllers = BuildingManager.Instance != null
+                ? BuildingManager.Instance.allItemControllers
+                : null;
+
+            if (controllers == null || controllers.Count == 0)
+                return false;
+
+            controllerCount = controllers.Count;
+            unchecked
+            {
+                for (int i = 0; i < controllerCount; i++)
+                {
+                    var ic = controllers[i];
+                    if (ic == null || !ic.gameObject.activeInHierarchy)
+                        continue;
+
+                    string? name = !string.IsNullOrEmpty(ic.ItemInstance?.itemName)
+                        ? ic.ItemInstance!.itemName
+                        : ic.itemName;
+                    if (string.IsNullOrEmpty(name))
+                        continue;
+
+                    bool isAgri = name!.StartsWith("agrifarm:", StringComparison.OrdinalIgnoreCase);
+                    if (isAgri)
+                        hasAnyAgriItem = true;
+
+                    // Only hash agricultural items & native conveyors relevant to farm lines
+                    if (!isAgri &&
+                        !string.Equals(name, "ba:itemname_conveyorbelt", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(name, "ba:itemname_conveyorbeltsplitter", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var pos = ic.transform.position;
+                    int qx = Mathf.RoundToInt(pos.x * 10f);
+                    int qz = Mathf.RoundToInt(pos.z * 10f);
+                    int qr = Mathf.RoundToInt(ic.transform.eulerAngles.y);
+                    sig = (sig * 31) ^ ic.GetInstanceID();
+                    sig = (sig * 31) ^ qx;
+                    sig = (sig * 31) ^ qz;
+                    sig = (sig * 31) ^ qr;
+                }
+            }
+
+            return true;
         }
 
         private void CheckUnscaledLayoutAndRefreshNativeWarnings()
@@ -526,10 +681,11 @@ namespace AgricultureExpansion.Integration
                 return;
             _nextUnscaledLayoutCheck = ut + 1.0f;
 
+            using var _pm = FarmPerfDiagnostics.MarkerLayoutCheck.Auto();
+            using var _sw = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.LayoutCheck);
+
             try
             {
-                // Always use BuildingManager.Instance.allItemControllers (O(N) for current building only,
-                // never full-scene FindObjectsOfType during in-game pause/edit mode!).
                 IReadOnlyList<ItemController>? controllers = BuildingManager.Instance != null
                     ? BuildingManager.Instance.allItemControllers
                     : null;
@@ -537,42 +693,16 @@ namespace AgricultureExpansion.Integration
                 if (controllers == null || controllers.Count == 0)
                     return;
 
-                bool hasAnyAgriItem = _isInsideFarm;
-                int sig = 17;
-                unchecked
-                {
-                    for (int i = 0; i < controllers.Count; i++)
-                    {
-                        var ic = controllers[i];
-                        if (ic == null || !ic.gameObject.activeInHierarchy)
-                            continue;
+                // Fast O(1) skip for non-farm interiors (R&D Lab, Apartment, Office, Retail Store)
+                // once we verified the building contains zero agrifarm:* items and item count is unchanged.
+                if (!_isInsideFarm && !_roomHasAnyAgriItem && controllers.Count == _lastCheckedControllerCount)
+                    return;
 
-                        string? name = !string.IsNullOrEmpty(ic.ItemInstance?.itemName)
-                            ? ic.ItemInstance!.itemName
-                            : ic.itemName;
-                        if (string.IsNullOrEmpty(name))
-                            continue;
+                if (!TryComputeLayoutSignature(out int sig, out bool hasAnyAgriItem, out int ctrlCount))
+                    return;
 
-                        bool isAgri = name!.StartsWith("agrifarm:", StringComparison.OrdinalIgnoreCase);
-                        if (isAgri)
-                            hasAnyAgriItem = true;
-
-                        // Only hash agricultural items & native conveyors/shelves relevant to farm lines
-                        if (!isAgri &&
-                            !string.Equals(name, "ba:itemname_conveyorbelt", StringComparison.OrdinalIgnoreCase) &&
-                            !string.Equals(name, "ba:itemname_conveyorbeltsplitter", StringComparison.OrdinalIgnoreCase))
-                            continue;
-
-                        var pos = ic.transform.position;
-                        int qx = Mathf.RoundToInt(pos.x * 10f);
-                        int qz = Mathf.RoundToInt(pos.z * 10f);
-                        int qr = Mathf.RoundToInt(ic.transform.eulerAngles.y);
-                        sig = (sig * 31) ^ ic.GetInstanceID();
-                        sig = (sig * 31) ^ qx;
-                        sig = (sig * 31) ^ qz;
-                        sig = (sig * 31) ^ qr;
-                    }
-                }
+                _roomHasAnyAgriItem = hasAnyAgriItem;
+                _lastCheckedControllerCount = ctrlCount;
 
                 if (!hasAnyAgriItem)
                     return;
@@ -642,79 +772,81 @@ namespace AgricultureExpansion.Integration
 
         private void Update()
         {
+            FarmPerfDiagnostics.RecordFrame(_isInsideFarm, _isInsideAnyBuilding);
+
             if (!_isInsideFarm && !_isInsideAnyBuilding)
                 return;
+
+            using var _pm = FarmPerfDiagnostics.MarkerWorldUpdate.Auto();
+            using var _sw = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.WorldUpdate);
 
             CheckUnscaledLayoutAndRefreshNativeWarnings();
 
             if (Time.unscaledTime >= _nextShelfVisualCheckTime)
             {
-                _nextShelfVisualCheckTime = Time.unscaledTime + 1.5f;
-                try { GameItemVisualHelper.PatchAllSceneShelves(); } catch { }
+                _nextShelfVisualCheckTime = Time.unscaledTime + 2.0f;
+                using var _pmShelf = FarmPerfDiagnostics.MarkerShelfPatch.Auto();
+                using var _swShelf = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.ShelfPatch);
+                try { GameItemVisualHelper.RefreshBuildingShelvesFast(forceRescan: false); } catch { }
             }
 
             if (!_isInsideFarm || _coordinator == null || string.IsNullOrEmpty(_currentAddressKey) || Time.timeScale <= 0.001f)
                 return;
 
             float t = Time.time;
+            int currentHour = TimeHelper.CurrentHour;
 
-            if (t >= _nextRescanTime)
+            if (t >= _nextWorkerRescanTime)
             {
-                _nextRescanTime = t + 20f;
-                try { ScanRoomObjects(); } catch { }
+                _nextWorkerRescanTime = t + 25f;
+                try { RefreshRoomWorkers(); } catch { }
             }
 
-            if (t >= _nextStateSyncTime)
+            if (_visualStateDirty || t >= _nextStateSyncTime)
             {
-                _nextStateSyncTime = t + 3.0f;
-                try
-                {
-                    SyncStationVisualStates();
-                }
-                catch { }
+                _nextStateSyncTime = t + 10.0f;
+                try { SyncStationVisualStates(); } catch { }
             }
 
-            if (t >= _nextStaffCheckTime)
+            if (currentHour != _lastStaffCheckHour || t >= _nextStaffCheckTime)
             {
-                _nextStaffCheckTime = t + 2.5f;
+                _lastStaffCheckHour = currentHour;
+                _nextStaffCheckTime = t + 10.0f;
                 _cachedStaffed = _isRivalFarm
-                    ? (TimeHelper.CurrentHour >= 6 && TimeHelper.CurrentHour < 22)
+                    ? (currentHour >= 6 && currentHour < 22)
                     : _coordinator.World.IsFarmActivelyStaffedNow(
                         _currentAddressKey!,
-                        TimeHelper.CurrentHour,
+                        currentHour,
                         Plugin.AgriModSettings.RequireStaffForFarmWork);
             }
 
-            // Animate continuous equipment parts (fans, compost drum, tank agitators)
-            for (int i = 0; i < _stations.Count; i++)
+            // Animate ONLY stations that have active animated parts (compact list, enum switch, zero string comparisons)
+            if (_animatedStations.Count > 0)
             {
-                var st = _stations[i];
-                if (st.AnimPart == null) continue;
-
-                switch (st.EquipmentId)
+                using var _pmAnim = FarmPerfDiagnostics.MarkerVisualAnimate.Auto();
+                float dt = Time.deltaTime;
+                for (int i = 0; i < _animatedStations.Count; i++)
                 {
-                    case "climate_control":
-                    case "ventilation_unit":
-                        st.AnimPart.Rotate(Vector3.forward, 240f * Time.deltaTime, Space.Self);
-                        break;
-                    case "compost_bin":
-                        st.AnimPart.Rotate(Vector3.right, 18f * Time.deltaTime, Space.Self);
-                        break;
-                    case "nutrient_tank":
-                    case "milk_tank":
-                    case "yogurt_tank":
-                    case "pasteurizer_machine":
-                    case "juicer_machine":
-                    case "packaging_machine":
-                        if (_cachedStaffed)
-                            st.AnimPart.Rotate(Vector3.up, 75f * Time.deltaTime, Space.Self);
-                        break;
-                    case "dairy_cow_pen":
-                    case "livestock_pen":
-                    case "pig_pen":
-                    case "chicken_pen":
-                        st.AnimPart.localPosition = new Vector3(0f, Mathf.Sin(t * 2.2f + i) * 0.015f, 0f);
-                        break;
+                    var st = _animatedStations[i];
+                    var animPart = st.AnimPart;
+                    if (animPart == null) continue;
+
+                    switch (st.AnimKind)
+                    {
+                        case StationAnimKind.FanZ:
+                            animPart.Rotate(Vector3.forward, 240f * dt, Space.Self);
+                            break;
+                        case StationAnimKind.CompostX:
+                            animPart.Rotate(Vector3.right, 18f * dt, Space.Self);
+                            break;
+                        case StationAnimKind.AgitatorY:
+                            if (_cachedStaffed)
+                                animPart.Rotate(Vector3.up, 75f * dt, Space.Self);
+                            break;
+                        case StationAnimKind.AnimalBob:
+                            animPart.localPosition = new Vector3(0f, Mathf.Sin(t * 2.2f + i) * 0.015f, 0f);
+                            break;
+                    }
                 }
             }
 
@@ -723,6 +855,9 @@ namespace AgricultureExpansion.Integration
 
             _nextNavTime = t + 1.5f;
 
+            using var _pmNav = FarmPerfDiagnostics.MarkerWorkerNav.Auto();
+            using var _swNav = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.WorkerNav);
+
             // Guide on-shift indoor employees to walk between physical farm stations via 10_WORKPOINTS
             for (int i = 0; i < _workers.Count; i++)
             {
@@ -730,22 +865,43 @@ namespace AgricultureExpansion.Integration
                 if (w.Employee == null || !w.Employee.gameObject.activeInHierarchy)
                     continue;
 
-                if (!_workerPlan.TryGetValue(w.EmployeeId, out var plan) ||
-                    plan.StationIndex >= _workableStations.Count ||
-                    t >= plan.NextSwitchTime)
+                bool hasPlan = _workerPlan.TryGetValue(w.EmployeeId, out var plan);
+                bool needSwitch = !hasPlan ||
+                                  plan.StationIndex >= _workableStations.Count ||
+                                  t >= plan.NextSwitchTime;
+
+                if (needSwitch)
                 {
-                    int nextIdx = _workableStations.Count == 1 ? 0 : ((plan.StationIndex + 1 + i) % _workableStations.Count);
-                    plan = (nextIdx, t + 10f + (i % 4) * 3f);
-                    _workerPlan[w.EmployeeId] = plan;
+                    int nextIdx = _workableStations.Count == 1 ? 0 : (((hasPlan ? plan.StationIndex : -1) + 1 + i) % _workableStations.Count);
+                    plan = new WorkerPlan
+                    {
+                        StationIndex = nextIdx,
+                        NextSwitchTime = t + 10f + (i % 4) * 3f,
+                        HasTargetStandPos = false
+                    };
                 }
 
                 var target = _workableStations[plan.StationIndex];
                 if (target.Transform != null)
-                    GuideWorkerToStation(w, target, 1.30f);
+                {
+                    if (!plan.HasTargetStandPos)
+                    {
+                        plan.TargetStandPos = FindSafeStandPosition(target, w.Employee.transform.position, 1.30f);
+                        plan.HasTargetStandPos = true;
+                        _workerPlan[w.EmployeeId] = plan;
+                        GuideWorkerToStation(w, target, plan.TargetStandPos, forceSetDestination: true);
+                    }
+                    else
+                    {
+                        if (needSwitch)
+                            _workerPlan[w.EmployeeId] = plan;
+                        GuideWorkerToStation(w, target, plan.TargetStandPos, forceSetDestination: false);
+                    }
+                }
             }
         }
 
-        private static void GuideWorkerToStation(WorkerEntry worker, StationVisualEntry station, float fallbackOffset)
+        private static void GuideWorkerToStation(WorkerEntry worker, StationVisualEntry station, Vector3 standPos, bool forceSetDestination)
         {
             try
             {
@@ -754,13 +910,19 @@ namespace AgricultureExpansion.Integration
                     return;
 
                 Vector3 workerPos = worker.Employee.transform.position;
-                Vector3 standPos = FindSafeStandPosition(station, workerPos, fallbackOffset);
                 float distSqr = (workerPos - standPos).sqrMagnitude;
 
                 if (distSqr > 0.48f * 0.48f)
                 {
-                    agent.stoppingDistance = 0.25f;
-                    agent.SetDestination(standPos);
+                    // Only recalculate NavMesh path when target changed, agent has no active path,
+                    // or destination drifted — prevents redundant Detour A* pathfinding every 1.5s.
+                    if (forceSetDestination ||
+                        (!agent.hasPath && !agent.pathPending) ||
+                        (agent.destination - standPos).sqrMagnitude > 0.35f * 0.35f)
+                    {
+                        agent.stoppingDistance = 0.25f;
+                        agent.SetDestination(standPos);
+                    }
                 }
                 else
                 {

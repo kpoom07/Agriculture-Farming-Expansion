@@ -493,7 +493,11 @@ namespace AgricultureExpansion.Core
                 });
             }
 
-            if (farm.AutoDispatchToWarehouse && !string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey))
+            bool hasAnyDispatchTarget = !string.IsNullOrWhiteSpace(farm.DestinationWarehouseAddressKey) ||
+                                        (farm.ItemDispatchRules != null && farm.ItemDispatchRules.Any(r =>
+                                            r.Action == ItemDispatchAction.SendToWarehouse ||
+                                            r.Action == ItemDispatchAction.SellToImporter));
+            if (farm.AutoDispatchToWarehouse && hasAnyDispatchTarget)
             {
                 if (farm.AssignedVehicleCount == 0)
                 {

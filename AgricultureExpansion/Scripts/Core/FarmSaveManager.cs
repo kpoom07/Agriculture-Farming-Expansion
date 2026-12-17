@@ -87,6 +87,7 @@ namespace AgricultureExpansion.Core
                 farm.Alerts ??= new List<FarmAlert>();
                 farm.TodayKpi ??= new FarmDailyKpi();
                 farm.KpiHistory ??= new List<FarmDailyKpi>();
+                farm.ItemDispatchRules ??= new List<FarmItemDispatchRule>();
             }
 
             if (data.SchemaVersion < CurrentSchemaVersion)

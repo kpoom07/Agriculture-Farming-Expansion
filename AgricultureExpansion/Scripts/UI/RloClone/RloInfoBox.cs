@@ -590,6 +590,108 @@ namespace AgricultureExpansion.UI.RloClone
 
         public TMP_Text Note(string words) => Text(_noteT, words);
 
+        public TMP_InputField NumberInput(string label, int currentValue, string placeholder, Action<int> onCommitted)
+        {
+            Transform parent = Body();
+            GameObject row = Holder(parent, "NumberInputRow", RloLeftPaneRules.RowGap, new RectOffset(0, 0, 4, 4), TextAnchor.MiddleLeft);
+
+            GameObject lblObj = Words(row.transform, "Label", RloLookRules.LabelSize, _muted, FontStyles.Normal);
+            var lblText = lblObj.GetComponent<TMP_Text>();
+            lblText.text = RloLookRules.Label(label);
+            lblText.alignment = TextAlignmentOptions.MidlineLeft;
+            var lblSize = lblObj.AddComponent<LayoutElement>();
+            lblSize.minWidth = 0f;
+            lblSize.flexibleWidth = 1f;
+
+            var fieldGo = new GameObject("InputField", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
+            fieldGo.transform.SetParent(row.transform, false);
+            var fieldSize = fieldGo.GetComponent<LayoutElement>();
+            fieldSize.minWidth = 150f;
+            fieldSize.preferredWidth = 170f;
+            fieldSize.minHeight = 46f;
+            fieldSize.preferredHeight = 46f;
+            fieldSize.flexibleWidth = 0f;
+
+            var bg = fieldGo.GetComponent<Image>();
+            bg.sprite = _round;
+            bg.type = _round != null ? Image.Type.Sliced : Image.Type.Simple;
+            bg.color = Color.white;
+            bg.raycastTarget = true;
+            Round(bg, 46f);
+
+            var outline = fieldGo.AddComponent<Outline>();
+            outline.effectColor = _rule;
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            var textArea = new GameObject("Text Area", typeof(RectTransform), typeof(RectMask2D));
+            textArea.transform.SetParent(fieldGo.transform, false);
+            var areaRect = (RectTransform)textArea.transform;
+            areaRect.anchorMin = Vector2.zero;
+            areaRect.anchorMax = Vector2.one;
+            areaRect.offsetMin = new Vector2(12f, 4f);
+            areaRect.offsetMax = new Vector2(-12f, -4f);
+
+            GameObject phObj = Words(textArea.transform, "Placeholder", RloLookRules.BodySize, _muted, FontStyles.Italic);
+            var phText = phObj.GetComponent<TMP_Text>();
+            phText.text = placeholder ?? string.Empty;
+            phText.alignment = TextAlignmentOptions.MidlineRight;
+            phText.textWrappingMode = TextWrappingModes.NoWrap;
+            phText.overflowMode = TextOverflowModes.Ellipsis;
+            phText.richText = false;
+            var phRect = (RectTransform)phObj.transform;
+            phRect.anchorMin = Vector2.zero;
+            phRect.anchorMax = Vector2.one;
+            phRect.offsetMin = phRect.offsetMax = Vector2.zero;
+
+            GameObject txtObj = Words(textArea.transform, "Text", RloLookRules.BodySize, _ink, _medium ? FontStyles.Normal : FontStyles.Bold);
+            var txtComp = txtObj.GetComponent<TMP_Text>();
+            txtComp.text = string.Empty;
+            txtComp.alignment = TextAlignmentOptions.MidlineRight;
+            txtComp.textWrappingMode = TextWrappingModes.NoWrap;
+            txtComp.overflowMode = TextOverflowModes.Overflow;
+            txtComp.richText = false;
+            if (_medium) txtComp.fontWeight = FontWeight.Medium;
+            var txtRect = (RectTransform)txtObj.transform;
+            txtRect.anchorMin = Vector2.zero;
+            txtRect.anchorMax = Vector2.one;
+            txtRect.offsetMin = txtRect.offsetMax = Vector2.zero;
+
+            var input = fieldGo.AddComponent<TMP_InputField>();
+            input.targetGraphic = bg;
+            input.textViewport = areaRect;
+            input.textComponent = txtComp;
+            input.placeholder = phText;
+            input.contentType = TMP_InputField.ContentType.IntegerNumber;
+            input.characterLimit = 6;
+            input.caretWidth = 2;
+            input.customCaretColor = true;
+            input.caretColor = _ink;
+            input.selectionColor = new Color(_accent.r, _accent.g, _accent.b, 0.25f);
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.text = currentValue > 0 ? currentValue.ToString() : string.Empty;
+
+            var colors = input.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(0.96f, 0.98f, 1f, 1f);
+            colors.selectedColor = new Color(0.93f, 0.97f, 1f, 1f);
+            colors.pressedColor = new Color(0.93f, 0.97f, 1f, 1f);
+            input.colors = colors;
+
+            input.onEndEdit.AddListener(raw =>
+            {
+                RloUiClone.Safe(() =>
+                {
+                    int parsed = 0;
+                    if (!string.IsNullOrWhiteSpace(raw) && int.TryParse(raw.Trim(), out int v))
+                        parsed = Math.Max(0, v);
+                    if (parsed != currentValue)
+                        onCommitted?.Invoke(parsed);
+                });
+            });
+
+            return input;
+        }
+
         public TMP_Text GuideLink(string pageWords)
         {
             EndSection();

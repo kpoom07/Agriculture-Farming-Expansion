@@ -35,7 +35,11 @@ namespace AgricultureExpansion.Plugin
         public static bool ShowDebugLogs
         {
             get => ModLogger.ShowDebugLogs;
-            set => ModLogger.ShowDebugLogs = value;
+            set
+            {
+                ModLogger.ShowDebugLogs = value;
+                FarmPerfDiagnostics.Enabled = value;
+            }
         }
     }
 
@@ -246,6 +250,7 @@ namespace AgricultureExpansion.Plugin
             }
 
             AgriFarmInitMod.EquipmentRegistrar.ResetCityHooks();
+            FarmPerfDiagnostics.Reset();
             _coordinator = null;
             _saveManager = null;
             return Task.CompletedTask;
@@ -282,6 +287,7 @@ namespace AgricultureExpansion.Plugin
                 if (AgriModSettings.EnableCompetitors)
                     _coordinator.Competitors.ReconcileExistingPhysicalFacilities(_saveManager.CurrentData, TimeHelper.CurrentDay);
                 _saveManager.SaveToCurrentGame(markGameDirty: false);
+                FarmWorldController.MarkVisualStateDirty();
                 _dashboardUi?.RefreshView();
             }
             catch (Exception ex)
@@ -293,6 +299,8 @@ namespace AgricultureExpansion.Plugin
         private void OnNewHour()
         {
             if (_coordinator == null || _saveManager == null) return;
+            using var _pm = FarmPerfDiagnostics.MarkerHourlyTick.Auto();
+            using var _sw = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.HourlyTick);
             try
             {
                 var summary = _coordinator.ProcessHourlyTick(
@@ -306,6 +314,7 @@ namespace AgricultureExpansion.Plugin
                 if (summary.Processed)
                 {
                     _saveManager.SaveToCurrentGame(markGameDirty: false);
+                    FarmWorldController.MarkVisualStateDirty();
                     _dashboardUi?.RefreshView();
                     _universityApp?.RefreshView();
 
@@ -355,6 +364,8 @@ namespace AgricultureExpansion.Plugin
         private void OnNewDay()
         {
             if (_coordinator == null || _saveManager == null) return;
+            using var _pm = FarmPerfDiagnostics.MarkerDailyTick.Auto();
+            using var _sw = FarmPerfDiagnostics.Measure(FarmPerfDiagnostics.MetricSlot.DailyTick);
             try
             {
                 var summary = _coordinator.ProcessDailyTick(
@@ -370,6 +381,7 @@ namespace AgricultureExpansion.Plugin
                 if (summary.Processed)
                 {
                     _saveManager.SaveToCurrentGame(markGameDirty: false);
+                    FarmWorldController.MarkVisualStateDirty();
                     _dashboardUi?.RefreshView();
                     _universityApp?.RefreshView();
 
